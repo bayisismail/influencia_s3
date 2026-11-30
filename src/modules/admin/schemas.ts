@@ -57,6 +57,12 @@ export const adminUserSchema = z.object({
 });
 
 export const participantEditSchema = z.object({
-  full_name: txt(120).pipe(z.string().min(2)), mobile: txt(20), whatsapp: txt(20),
+  full_name: txt(120).pipe(z.string().min(2)), email: z.string().trim().toLowerCase().pipe(z.email().max(200)),
+  mobile: txt(20), whatsapp: txt(20),
   organization: txt(160), designation: txt(120), department: txt(120), city: txt(80),
+});
+
+export const registrationAnswerEditSchema = z.object({
+  category: z.enum(["entrepreneur", "corporate_professional", "college_faculty", "student", "business_owner", "manager_leader", "general_public"]),
+  previous_participation: z.enum(["yes", "no"]).transform((value) => value === "yes"),
 });

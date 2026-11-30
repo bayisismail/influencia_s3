@@ -11,6 +11,8 @@ import { checkUpload, FOLDERS, isSafeMediaPath, MEDIA_BUCKET, type Folder, type 
 import { SECTION_TYPES, type SectionType } from "./sections";
 import { articleSchema, brandingSchema, editionCreateSchema, galleryItemSchema, navItemSchema, pageSchema, sectionSchema, socialSchema, testimonialSchema, videoSchema } from "./schemas";
 import { istToIso } from "@/modules/admin/schemas";
+import { REGISTRATION_FORM_FIELDS } from "@/modules/registration/form-config";
+import { registrationFormConfigSchema } from "@/modules/registration/form-config-schema";
 
 const db = () => createAdminClient();
 const fail = (m = "invalid_input"): never => { throw new Error(m); };
@@ -210,6 +212,37 @@ export async function saveNavigation(fd: FormData) {
     if (!items.length) { await db().from("site_settings").delete().eq("key", "nav"); } // empty = use built-in navigation
     else { const { error } = await db().from("site_settings").upsert({ key: "nav", value: { items }, is_public: true }, { onConflict: "key" }); if (error) fail(error.message); }
     await audit(a.adminId, "navigation.updated", "site_settings", "nav", null, { count: items.length });
+  });
+}
+export async function saveRegistrationForm(fd: FormData) {
+  const path = "/admin/settings/registration-form";
+  await run(path, "Registration form saved.", async () => {
+    const a = await requirePermission("events.manage");
+    const fields = REGISTRATION_FORM_FIELDS.map((definition, index) => {
+      const visible = definition.locked || text(fd, `visible_${index}`) === "on";
+      return {
+        id: definition.id,
+        label: text(fd, `label_${index}`),
+        hint: text(fd, `hint_${index}`),
+        visible,
+        required: definition.locked || (visible && text(fd, `required_${index}`) === "on"),
+        order: Number(text(fd, `order_${index}`)),
+      };
+    });
+    const p = registrationFormConfigSchema.safeParse({
+      title: text(fd, "title"),
+      description: text(fd, "description"),
+      submitLabel: text(fd, "submitLabel"),
+      fields,
+    });
+    if (!p.success) fail();
+    const { data: before } = await db().from("site_settings").select("value").eq("key", "registration_form").maybeSingle();
+    const { error } = await db().from("site_settings").upsert(
+      { key: "registration_form", value: p.data, is_public: true },
+      { onConflict: "key" },
+    );
+    if (error) fail(error.message);
+    await audit(a.adminId, "registration_form.updated", "site_settings", "registration_form", before?.value ?? null, p.data);
   });
 }
 

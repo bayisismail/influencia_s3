@@ -3,6 +3,7 @@ import Link from "next/link";
 import { startTransition, useActionState, useState } from "react";
 import { submitRegistration, type RegisterState } from "@/modules/registration/actions";
 import { CATEGORIES } from "@/modules/registration/categories";
+import type { RegistrationFormConfig, RegistrationFormField } from "@/modules/registration/form-config";
 import { contacts, edition, waLink } from "@/modules/events/site-content";
 import { Field, inputCls } from "./Field";
 import { PaymentPanel } from "./PaymentPanel";
@@ -17,7 +18,7 @@ const MESSAGES: Record<string, string> = {
   validation: "Please correct the highlighted fields.",
 };
 
-export function RegistrationForm() {
+export function RegistrationForm({ config }: { config: RegistrationFormConfig }) {
   const [state, action, pending] = useActionState<RegisterState, FormData>(submitRegistration, null);
   const [email, setEmail] = useState("");
 
@@ -41,6 +42,43 @@ export function RegistrationForm() {
   const fe = state && !state.ok ? state.fieldErrors ?? {} : {};
   const e = (k: string) => fe[k];
   const sel = (k: string) => ({ id: k, name: k, className: inputCls, "aria-invalid": e(k) ? true : undefined, "aria-describedby": e(k) ? `${k}-err` : undefined });
+  const renderField = (field: RegistrationFormField) => {
+    if (!field.visible) return null;
+    const required = field.required;
+    const props = { ...sel(field.id), required };
+    switch (field.id) {
+      case "full_name":
+        return <Field label={field.label} name={field.id} hint={field.hint} errors={e(field.id)}><input {...props} autoComplete="name" /></Field>;
+      case "email":
+        return <Field label={field.label} name={field.id} hint={field.hint} errors={e(field.id)}><input {...props} type="email" autoComplete="email" /></Field>;
+      case "mobile":
+        return <Field label={field.label} name={field.id} hint={field.hint} errors={e(field.id)}><input {...props} type="tel" inputMode="tel" autoComplete="tel" /></Field>;
+      case "whatsapp":
+        return <Field label={field.label} name={field.id} hint={field.hint} errors={e(field.id)}><input {...props} type="tel" inputMode="tel" /></Field>;
+      case "organization":
+        return <Field label={field.label} name={field.id} hint={field.hint} errors={e(field.id)}><input {...props} autoComplete="organization" /></Field>;
+      case "designation":
+        return <Field label={field.label} name={field.id} hint={field.hint} errors={e(field.id)}><input {...props} autoComplete="organization-title" /></Field>;
+      case "department":
+      case "city":
+        return <Field label={field.label} name={field.id} hint={field.hint} errors={e(field.id)}><input {...props} autoComplete={field.id === "city" ? "address-level2" : undefined} /></Field>;
+      case "category":
+        return (
+          <Field label={field.label} name={field.id} hint={field.hint} errors={e(field.id)}>
+            <select {...props} defaultValue="">
+              <option value="" disabled>Select…</option>
+              {CATEGORIES.map((category) => <option key={category.value} value={category.value}>{category.label}</option>)}
+            </select>
+          </Field>
+        );
+      case "previous_participation":
+        return (
+          <Field label={field.label} name={field.id} hint={field.hint} errors={e(field.id)}>
+            <select {...props} defaultValue="no"><option value="no">No</option><option value="yes">Yes</option></select>
+          </Field>
+        );
+    }
+  };
 
   return (
     <form noValidate onSubmit={(ev) => {
@@ -52,23 +90,7 @@ export function RegistrationForm() {
     }} className="space-y-6" aria-busy={pending}>
       {state && !state.ok && <p role="alert" className="rounded-xl bg-crimson/10 p-4 text-crimson">{MESSAGES[state.code]}</p>}
       <div className="grid gap-6 sm:grid-cols-2">
-        <Field label="Full name" name="full_name" errors={e("full_name")}><input {...sel("full_name")} autoComplete="name" required /></Field>
-        <Field label="Email" name="email" errors={e("email")}><input {...sel("email")} type="email" autoComplete="email" required /></Field>
-        <Field label="Mobile number" name="mobile" errors={e("mobile")} hint="10-digit Indian number or with country code"><input {...sel("mobile")} type="tel" inputMode="tel" autoComplete="tel" required /></Field>
-        <Field label="WhatsApp number" name="whatsapp" errors={e("whatsapp")} hint="Leave blank if same as mobile"><input {...sel("whatsapp")} type="tel" inputMode="tel" /></Field>
-        <Field label="Organization / institution" name="organization" errors={e("organization")}><input {...sel("organization")} autoComplete="organization" required /></Field>
-        <Field label="Designation" name="designation" errors={e("designation")}><input {...sel("designation")} autoComplete="organization-title" required /></Field>
-        <Field label="Department / industry" name="department" errors={e("department")}><input {...sel("department")} required /></Field>
-        <Field label="City" name="city" errors={e("city")}><input {...sel("city")} autoComplete="address-level2" required /></Field>
-        <Field label="Participant category" name="category" errors={e("category")}>
-          <select {...sel("category")} defaultValue="" required>
-            <option value="" disabled>Select…</option>
-            {CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-          </select>
-        </Field>
-        <Field label="Attended a previous Influencia?" name="previous_participation" errors={e("previous_participation")}>
-          <select {...sel("previous_participation")} defaultValue="no"><option value="no">No</option><option value="yes">Yes</option></select>
-        </Field>
+        {config.fields.map((field) => <div key={field.id}>{renderField(field)}</div>)}
       </div>
 
       {/* Honeypot: hidden from people and assistive tech */}
@@ -83,7 +105,7 @@ export function RegistrationForm() {
       </div>
 
       <button type="submit" disabled={pending} className="rounded-full bg-crimson px-8 py-4 text-sm font-semibold uppercase tracking-[0.15em] text-white transition hover:bg-maroon disabled:opacity-60">
-        {pending ? "Submitting…" : "Submit registration"}
+        {pending ? "Submitting…" : config.submitLabel}
       </button>
     </form>
   );

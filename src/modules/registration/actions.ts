@@ -2,6 +2,7 @@
 import { headers } from "next/headers";
 import { rateLimitShared } from "@/lib/rate-limit";
 import { edition } from "@/modules/events/site-content";
+import { getRegistrationFormConfig } from "@/modules/content/queries";
 import { supabaseRegistrationRepository as repo } from "./repository";
 import { notify } from "@/modules/notifications/service";
 import { registrationIdByReference } from "@/modules/notifications/lookup";
@@ -21,7 +22,8 @@ export async function submitRegistration(_prev: RegisterState, formData: FormDat
   // Honeypot: pretend success so bots learn nothing.
   if (typeof raw.website === "string" && raw.website.length > 0) return { ok: true, reference: "INF3-000000" };
   try {
-    const result = await registerParticipant(edition.code, raw, repo);
+    const config = await getRegistrationFormConfig();
+    const result = await registerParticipant(edition.code, raw, repo, new Date(), config);
     if (result.ok) { const id = await registrationIdByReference(result.reference); if (id) await notify("registration_ack", id); }
     return result;
   } catch {

@@ -14,7 +14,7 @@ npm run dev
 `npm run lint` · `npm run typecheck` · `npm test` · `npm run build`
 
 ## Database
-SQL migrations live in `supabase/migrations` (apply in order, via Supabase CLI `supabase db push` or the SQL editor on a **non-production** project first).
+SQL migrations live in `supabase/migrations` (apply in order, via Supabase CLI `supabase db push` or the SQL editor on a **non-production** project first). Existing projects must apply new migrations before deploying features that use them; `npm run db:bundle` includes all migrations for a new project.
 `supabase/tests/db_smoke.sql` verifies registration, capacity, duplicate prevention and RLS on a scratch database.
 
 ## Rules
@@ -36,6 +36,7 @@ insert into admin_users (auth_user_id, role_code, display_name)
 values ('<USER-UUID>', 'super_admin', 'Your Name');
 ```
 Further admins are created from **Administrators** in the dashboard (super admin only). Exports are CSV (UTF-8 with BOM; opens in Excel).
+Admins with event-management access can configure the public registration form under **Registration form**; participant details, category, and previous-attendance answers can be updated from a registration's detail page.
 
 ## Email, attendance & certificates (Phase 7)
 - **Email** uses the Resend REST API. Set `EMAIL_PROVIDER_API_KEY` and `EMAIL_FROM` (a verified sender) on the server. Without them nothing breaks: each attempt is recorded as failed (`email_not_configured`) in Admin → Notifications, and WhatsApp click-to-chat links on each participant page still work. Templates are editable in the admin; `{{group_link}}` is only filled for confirmed participants.
