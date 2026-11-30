@@ -14,18 +14,19 @@ export async function GET(req: Request, ctx: { params: Promise<{ kind: string }>
   const url = new URL(req.url);
   try {
     const a = await requirePermission(kind === "payments" ? "reports.finance" : kind === "attendance" ? "attendance.manage" : kind === "certificates" ? "certificates.manage" : "participants.read");
-    const { edition } = await resolveEdition(url.searchParams.get("edition") ?? undefined);
+    const allEditions = kind === "registrations" && url.searchParams.get("edition") === "all";
+    const { edition } = await resolveEdition(allEditions ? undefined : url.searchParams.get("edition") ?? undefined);
     if (!edition) return NextResponse.json({ error: "no_edition" }, { status: 404 });
     let csv: string;
     if (kind === "registrations") {
-      const { rows } = await listRegistrations(edition.id, {
+      const { rows } = await listRegistrations(allEditions ? null : edition.id, {
         q: url.searchParams.get("q") ?? undefined,
         status: url.searchParams.get("status") ?? undefined,
         category: url.searchParams.get("category") ?? undefined,
         removed: url.searchParams.get("removed") === "true",
       }, false);
-      csv = toCsv(["Reference", "Name", "Email", "Mobile", "Organization", "City", "Category", "Registration status", "Payment status", "Registered at"],
-        rows.map((r) => [r.reference, r.participants.full_name, r.participants.email, r.participants.mobile, r.participants.organization, r.participants.city, r.category, r.status, latestPayment(r)?.status ?? "", r.created_at]));
+      csv = toCsv(["Edition", "Reference", "Name", "Email", "Mobile", "Organization", "City", "Category", "Registration status", "Payment status", "Registered at"],
+        rows.map((r) => [r.event_editions?.code ?? "", r.reference, r.participants.full_name, r.participants.email, r.participants.mobile, r.participants.organization, r.participants.city, r.category, r.status, latestPayment(r)?.status ?? "", r.created_at]));
     } else if (kind === "payments") {
       const { data, error } = await createAdminClient().from("payments").select("status,method_code,amount,currency,transaction_ref,verified_at,created_at,registrations!inner(reference,edition_id,participants(full_name)),refunds(amount)").eq("registrations.edition_id", edition.id).limit(10000);
       if (error) throw error;
@@ -41,8 +42,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ kind: string }>
       csv = toCsv(["Certificate ID", "Reference", "Name", "Issued at", "Status", "Revoked reason"],
         rows.map((c) => [c.certificate_code, c.registrations.reference, c.registrations.participants.full_name, c.issued_at, c.revoked_at ? "revoked" : "valid", c.revoked_reason ?? ""]));
     } else return NextResponse.json({ error: "unknown_export" }, { status: 404 });
-    await createAdminClient().from("audit_logs").insert({ actor_id: a.adminId, action: `export.${kind}`, entity_type: "edition", entity_id: edition.id, ip: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null });
-    return new NextResponse(csv, { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${kind}-${edition.code}.csv"`, "Cache-Control": "no-store" } });
+    await createAdminClient().from("audit_logs").insert({ actor_id: a.adminId, action: `export.${kind}`, entity_type: allEditions ? "all_editions" : "edition", entity_id: allEditions ? null : edition.id, ip: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null });
+    return new NextResponse(csv, { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${kind}-${allEditions ? "all-editions" : edition.code}.csv"`, "Cache-Control": "no-store" } });
   } catch (e) {
     return NextResponse.json({ error: e instanceof ForbiddenError ? "forbidden" : "unavailable" }, { status: e instanceof ForbiddenError ? 403 : 500 });
   }

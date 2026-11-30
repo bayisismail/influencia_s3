@@ -28,6 +28,7 @@ export const errMsg = (e: unknown) => {
     already_checked_in: "Already checked in.", email_not_configured: "Email isn’t configured yet — set EMAIL_PROVIDER_API_KEY and EMAIL_FROM on the server.", not_eligible: "Not eligible under the attendance rule.",
     edition_not_found: "That edition no longer exists.", edition_confirmation_mismatch: "Type the edition code exactly to confirm deletion.",
     edition_not_deletable: "Only closed, unfeatured draft editions can be deleted.", edition_in_use: "This edition has registrations or linked media/content and cannot be deleted.",
+    edition_delete_migration_missing: "Edition deletion is not configured in the database. Ask the Supabase project owner to apply migration 0020_delete_unused_edition.sql, then retry.",
   };
   return Object.entries(known).find(([k]) => m.includes(k))?.[1] ?? "Something went wrong. Please try again.";
 };
