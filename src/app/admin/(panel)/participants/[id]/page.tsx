@@ -55,7 +55,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
             <form action={changeRegistrationStatus} className="mt-5 grid gap-3 border-t border-charcoal/10 pt-4">
               <input type="hidden" name="id" value={id} />
               <select name="status" className={field} aria-label="New status"><option value="waitlisted">Waitlist</option><option value="rejected">Reject</option><option value="cancelled">Cancel</option></select>
-              <input name="note" placeholder="Reason (required to reject or cancel)" className={field} />
+              <input name="note" maxLength={500} placeholder="Reason (required to reject or cancel)" className={field} />
               <button className={btnGhost}>Apply</button></form>
           </Card>)}
       </div>
