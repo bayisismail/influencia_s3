@@ -43,3 +43,24 @@ do $$ begin insert into audit_logs(action) values('x'); raise notice 'FAIL anon 
 reset role; set role authenticated;
 select 'PASS authenticated non-admin sees 0 payments' where (select count(*) from payments)=0;
 select 'PASS authenticated non-admin sees 0 registrations' where (select count(*) from registrations)=0;
+
+-- edition deletion: linked content blocks deletion, but an unused draft can be removed
+reset role; set role service_role;
+do $$ declare ev uuid; eid uuid; n int; begin
+  select id into ev from events order by created_at limit 1;
+  select coalesce(max(edition_number),0)+1 into n from event_editions where event_id=ev;
+  insert into event_editions (event_id,edition_number,code,title,status,registration_open)
+    values (ev,n,'DELTEST','Deletion test','draft',false) returning id into eid;
+  insert into media_gallery (edition_id,storage_path) values (eid,'deletion-test.jpg');
+  begin
+    perform delete_unused_edition(eid);
+    raise exception 'FAIL linked edition was deleted';
+  exception when others then
+    if sqlerrm = 'edition_in_use' then raise notice 'PASS linked edition deletion blocked';
+    else raise; end if;
+  end;
+  delete from media_gallery where edition_id=eid;
+  perform delete_unused_edition(eid);
+  if exists (select 1 from event_editions where id=eid) then raise exception 'FAIL unused edition remains'; end if;
+  raise notice 'PASS unused draft edition deleted';
+end $$;

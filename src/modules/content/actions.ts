@@ -263,6 +263,20 @@ export async function createEdition(fd: FormData) {
     await audit(a.adminId, "edition.created", "edition", ed!.id, null, { code: `INF${n}`, title: d.title });
   });
 }
+export async function deleteUnusedEdition(fd: FormData) {
+  const id = text(fd, "id");
+  await run("/admin/settings/editions", "Unused draft edition deleted.", async () => {
+    const a = await requirePermission("events.manage");
+    const { data: before, error: readError } = await db().from("event_editions")
+      .select("id,code,title,status,is_featured,registration_open").eq("id", id).maybeSingle();
+    if (readError) fail(readError.message);
+    if (!before) throw new Error("edition_not_found");
+    if (text(fd, "confirmCode").trim().toUpperCase() !== before.code) fail("edition_confirmation_mismatch");
+    const { error } = await db().rpc("delete_unused_edition", { p_edition: id });
+    if (error) fail(error.message);
+    await audit(a.adminId, "edition.deleted", "event_edition", id, before, { deleted: true });
+  });
+}
 
 // ---------- shared delete ----------
 async function del(fd: FormData, table: string, entity: string, path: string, withCode = false, key = "id") {
