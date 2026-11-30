@@ -15,6 +15,15 @@ import { adminUserSchema, editionSettingsSchema, istToIso, participantEditSchema
 import { proofSignedUrl } from "./queries";
 
 const db = () => createAdminClient();
+const participantListBack = (value: string, fallback: string) => {
+  try {
+    const url = new URL(value, "https://admin.invalid");
+    if (url.origin !== "https://admin.invalid" || url.pathname !== "/admin/participants") return fallback;
+    return `${url.pathname}${url.search}`;
+  } catch {
+    return fallback;
+  }
+};
 
 // ---------- auth ----------
 export async function signIn(fd: FormData) {
@@ -47,15 +56,46 @@ export async function approveRegistration(fd: FormData) {
   });
 }
 export async function changeRegistrationStatus(fd: FormData) {
-  const id = text(fd, "id"); const status = text(fd, "status"); const path = `/admin/participants/${id}`;
+  const id = text(fd, "id"); const status = text(fd, "status");
+  const path = participantListBack(text(fd, "back"), `/admin/participants/${id}`);
   await run(path, "Status updated.", async () => {
     const a = await requirePermission("registrations.review");
     if (!["rejected", "cancelled", "waitlisted"].includes(status)) throw new Error("invalid_state");
-    const { error } = await db().rpc("set_registration_status", { p_registration: id, p_status: status, p_actor: a.adminId, p_note: text(fd, "note") });
+    const note = text(fd, "note").trim();
+    if (note.length > 500) throw new Error("invalid_input");
+    const { error } = await db().rpc("set_registration_status", { p_registration: id, p_status: status, p_actor: a.adminId, p_note: note });
     if (error) throw new Error(error.message);
-    await audit(a.adminId, `registration.${status}`, "registration", id, null, { note: text(fd, "note") });
-    if (status === "rejected") await notify("registration_rejected", id, { reason: text(fd, "note") });
+    await audit(a.adminId, `registration.${status}`, "registration", id, null, { note });
+    if (status === "rejected") await notify("registration_rejected", id, { reason: note });
   });
+}
+async function setRegistrationRemoved(fd: FormData, removed: boolean) {
+  const id = text(fd, "id");
+  const path = participantListBack(text(fd, "back"), `/admin/participants/${id}`);
+  await run(path, removed ? "Registration removed from the active list." : "Registration restored to the active list.", async () => {
+    const a = await requirePermission("participants.write");
+    const note = text(fd, "note").trim();
+    if (note.length < 3) throw new Error("reason_required");
+    if (note.length > 500) throw new Error("invalid_input");
+    const { data: before, error: readError } = await db().from("registrations")
+      .select("removed_at,reference,status").eq("id", id).maybeSingle();
+    if (readError || !before) throw new Error("invalid_input");
+    if (Boolean(before.removed_at) === removed) throw new Error("invalid_state");
+    const { error } = await db().rpc("set_registration_removed", {
+      p_registration: id,
+      p_removed: removed,
+      p_note: note,
+    });
+    if (error) throw new Error(error.message);
+    await audit(a.adminId, removed ? "registration.removed_from_list" : "registration.restored_to_list",
+      "registration", id, before, { removed, note });
+  });
+}
+export async function removeRegistrationFromList(fd: FormData) {
+  await setRegistrationRemoved(fd, true);
+}
+export async function restoreRegistrationToList(fd: FormData) {
+  await setRegistrationRemoved(fd, false);
 }
 export async function updateParticipant(fd: FormData) {
   const regId = text(fd, "regId"); const pid = text(fd, "participantId"); const path = `/admin/participants/${regId}`;

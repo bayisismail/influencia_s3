@@ -18,7 +18,12 @@ export async function GET(req: Request, ctx: { params: Promise<{ kind: string }>
     if (!edition) return NextResponse.json({ error: "no_edition" }, { status: 404 });
     let csv: string;
     if (kind === "registrations") {
-      const { rows } = await listRegistrations(edition.id, { q: url.searchParams.get("q") ?? undefined, status: url.searchParams.get("status") ?? undefined, category: url.searchParams.get("category") ?? undefined }, false);
+      const { rows } = await listRegistrations(edition.id, {
+        q: url.searchParams.get("q") ?? undefined,
+        status: url.searchParams.get("status") ?? undefined,
+        category: url.searchParams.get("category") ?? undefined,
+        removed: url.searchParams.get("removed") === "true",
+      }, false);
       csv = toCsv(["Reference", "Name", "Email", "Mobile", "Organization", "City", "Category", "Registration status", "Payment status", "Registered at"],
         rows.map((r) => [r.reference, r.participants.full_name, r.participants.email, r.participants.mobile, r.participants.organization, r.participants.city, r.category, r.status, latestPayment(r)?.status ?? "", r.created_at]));
     } else if (kind === "payments") {

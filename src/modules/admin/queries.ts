@@ -31,11 +31,12 @@ export async function dashboard(edition: EditionLite) {
   return { reg: summarizeRegistrations((regs.data ?? []) as RegRow[], edition.capacity, att.count ?? 0), pay: summarizePayments(payRows) };
 }
 
-export interface RegFilters { q?: string; status?: string; category?: string; page?: number }
-const SELECT = "id,reference,status,category,created_at,participants!inner(full_name,email,mobile,organization,city),payments(status,amount,currency,created_at)";
+export interface RegFilters { q?: string; status?: string; category?: string; removed?: boolean; page?: number }
+const SELECT = "id,reference,status,category,created_at,removed_at,participants!inner(full_name,email,mobile,organization,city),payments(status,amount,currency,created_at)";
 
 export async function listRegistrations(editionId: string, f: RegFilters, paged = true) {
   let q = db().from("registrations").select(SELECT, { count: "exact" }).eq("edition_id", editionId).order("created_at", { ascending: false });
+  q = f.removed ? q.not("removed_at", "is", null) : q.is("removed_at", null);
   if (f.status) q = q.eq("status", f.status);
   if (f.category) q = q.eq("category", f.category);
   if (f.q) {
@@ -49,7 +50,7 @@ export async function listRegistrations(editionId: string, f: RegFilters, paged 
 }
 
 export interface RegistrationRow {
-  id: string; reference: string; status: string; category: string; created_at: string;
+  id: string; reference: string; status: string; category: string; created_at: string; removed_at: string | null;
   participants: { full_name: string; email: string; mobile: string; organization: string | null; city: string | null };
   payments: { status: string; amount: number | string; currency: string; created_at: string }[];
 }
