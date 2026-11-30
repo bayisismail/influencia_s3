@@ -215,9 +215,9 @@ export async function saveNavigation(fd: FormData) {
   });
 }
 export async function saveRegistrationForm(fd: FormData) {
-  const path = "/admin/settings/registration-form";
+  const path = "/admin/content/registration-form";
   await run(path, "Registration form saved.", async () => {
-    const a = await requirePermission("events.manage");
+    const a = await requirePermission("content.manage");
     const fields = REGISTRATION_FORM_FIELDS.map((definition, index) => {
       const visible = definition.locked || text(fd, `visible_${index}`) === "on";
       return {
