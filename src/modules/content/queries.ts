@@ -1,6 +1,7 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { createPublicClient } from "@/lib/supabase/public";
 import { DEFAULT_SECTIONS, type SectionRow } from "./sections";
+import { DEFAULT_REGISTRATION_FORM_CONFIG, normalizeRegistrationFormConfig } from "@/modules/registration/form-config";
 
 /** Everything public is read with the anonymous client, so RLS (published-only) is the guard, and cached under one tag. */
 export const CONTENT_TAG = "content";
@@ -91,4 +92,12 @@ export async function getBranding(): Promise<Branding> {
   "use cache"; cacheTag(CONTENT_TAG); cacheLife("minutes");
   const { data } = await createPublicClient().from("site_settings").select("value").eq("key", "branding").eq("is_public", true).maybeSingle();
   return ((data?.value ?? {}) as Branding);
+}
+
+export async function getRegistrationFormConfig() {
+  "use cache"; cacheTag(CONTENT_TAG); cacheLife("minutes");
+  const { data, error } = await createPublicClient().from("site_settings").select("value")
+    .eq("key", "registration_form").eq("is_public", true).maybeSingle();
+  if (error || !data?.value) return DEFAULT_REGISTRATION_FORM_CONFIG;
+  return normalizeRegistrationFormConfig(data.value);
 }

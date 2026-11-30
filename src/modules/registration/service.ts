@@ -1,4 +1,5 @@
-import { normalizePhone, registrationSchema, statusLookupSchema, type RegistrationInput } from "./schemas";
+import { DEFAULT_REGISTRATION_FORM_CONFIG, type RegistrationFormConfig } from "./form-config";
+import { createRegistrationSchema, normalizePhone, statusLookupSchema, type RegistrationInput } from "./schemas";
 
 export type RegistrationErrorCode =
   | "validation" | "registration_closed" | "deadline_passed" | "duplicate_registration"
@@ -25,8 +26,9 @@ const KNOWN = new Set(["registration_closed", "deadline_passed", "duplicate_regi
 
 export async function registerParticipant(
   editionCode: string, raw: Record<string, unknown>, repo: RegistrationRepository, now = new Date(),
+  config: RegistrationFormConfig = DEFAULT_REGISTRATION_FORM_CONFIG,
 ): Promise<RegisterResult> {
-  const parsed = registrationSchema.safeParse(raw);
+  const parsed = createRegistrationSchema(config).safeParse(raw);
   if (!parsed.success) return { ok: false, code: "validation", fieldErrors: parsed.error.flatten().fieldErrors as Record<string, string[]> };
   const input: RegistrationInput = parsed.data;
 
@@ -38,7 +40,14 @@ export async function registerParticipant(
 
   const { website: _hp, consent: _c, ...rest } = input;
   void _hp; void _c;
-  const data = { ...rest, whatsapp: rest.whatsapp || null };
+  const data = {
+    ...rest,
+    whatsapp: rest.whatsapp || null,
+    organization: rest.organization || null,
+    designation: rest.designation || null,
+    department: rest.department || null,
+    city: rest.city || null,
+  };
   try {
     const r = await repo.register(editionCode, data);
     return { ok: true, reference: r.reference };

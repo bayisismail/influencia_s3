@@ -35,9 +35,10 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           {can(a.role, "participants.write") ? (
             <form action={updateParticipant} className="grid gap-3 sm:grid-cols-2">
               <input type="hidden" name="regId" value={id} /><input type="hidden" name="participantId" value={p.id} />
-              {([["full_name", "Full name"], ["mobile", "Mobile"], ["whatsapp", "WhatsApp"], ["organization", "Organization"], ["designation", "Designation"], ["department", "Department / industry"], ["city", "City"]] as const).map(([k, l]) => (
-                <label key={k} className="text-sm">{l}<input name={k} defaultValue={p[k] ?? ""} className={`${field} mt-1`} /></label>))}
-              <p className="text-sm text-charcoal/70">Email<br /><strong>{p.email}</strong></p>
+              {([["full_name", "Full name"], ["email", "Email"], ["mobile", "Mobile"], ["whatsapp", "WhatsApp"], ["organization", "Organization"], ["designation", "Designation"], ["department", "Department / industry"], ["city", "City"]] as const).map(([k, l]) => (
+                <label key={k} className="text-sm">{l}<input name={k} type={k === "email" ? "email" : "text"} defaultValue={p[k] ?? ""} className={`${field} mt-1`} /></label>))}
+              <label className="text-sm">Participant category<select name="category" defaultValue={reg.category} className={`${field} mt-1`}>{CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</select></label>
+              <label className="text-sm">Previous Influencia attendance<select name="previous_participation" defaultValue={reg.previous_participation ? "yes" : "no"} className={`${field} mt-1`}><option value="no">No</option><option value="yes">Yes</option></select></label>
               <div className="sm:col-span-2"><button className={btn}>Save changes</button></div>
             </form>
           ) : <dl className="space-y-1 text-sm">{Object.entries({ Email: p.email, Mobile: p.mobile, Organization: p.organization, City: p.city }).map(([k, v]) => <div key={k}><dt className="inline text-charcoal/60">{k}: </dt><dd className="inline">{v as string}</dd></div>)}</dl>}

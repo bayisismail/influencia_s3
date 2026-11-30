@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { CATEGORIES } from "./categories";
+import { DEFAULT_REGISTRATION_FORM_CONFIG, type RegistrationFormConfig, type RegistrationFormFieldId } from "./form-config";
 export { CATEGORIES };
 
 const categoryValues = CATEGORIES.map((c) => c.value) as [string, ...string[]];
@@ -27,20 +28,41 @@ const optionalText = (max: number) =>
 const phone = (label: string) =>
   z.string().transform((v) => normalizePhone(v)).refine((v): v is string => v !== null, `Enter a valid ${label}`);
 
-export const registrationSchema = z.object({
-  full_name: text("Full name", 120, 2),
-  mobile: phone("mobile number"),
-  whatsapp: z.string().optional().transform((v) => (v && v.trim() ? normalizePhone(v) : "")).refine((v) => v !== null, "Enter a valid WhatsApp number"),
-  email: z.string().transform((v) => v.trim().toLowerCase()).pipe(z.email("Enter a valid email address").max(200)),
-  organization: text("Organization / institution", 160),
-  designation: text("Designation", 120),
-  department: text("Department / industry", 120),
-  city: text("City", 80),
-  category: z.enum(categoryValues, "Select your category"),
-  previous_participation: z.preprocess((v) => v === "yes" || v === "true" || v === true, z.boolean()),
-  consent: z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean().refine((v) => v, "You must accept the privacy policy to register")),
-  website: optionalText(0).optional(), // honeypot: must stay empty
-});
+const configuredText = (label: string, max: number, required: boolean) => {
+  const parsed = z.string().optional().transform((v) => clean(v ?? ""));
+  return parsed.pipe(required
+    ? z.string().min(1, `${label} is required`).max(max, `${label} is too long`)
+    : z.string().max(max, "Too long"));
+};
+
+const configuredPhone = (required: boolean) =>
+  z.string().optional()
+    .transform((v) => (v && v.trim() ? normalizePhone(v) : ""))
+    .refine((v) => v !== null, "Enter a valid WhatsApp number")
+    .refine((v) => !required || v !== "", "WhatsApp number is required");
+
+export function createRegistrationSchema(config: RegistrationFormConfig) {
+  const required = (id: RegistrationFormFieldId) => {
+    const field = config.fields.find((item) => item.id === id);
+    return !!field?.visible && field.required;
+  };
+  return z.object({
+    full_name: text("Full name", 120, 2),
+    mobile: phone("mobile number"),
+    whatsapp: configuredPhone(required("whatsapp")),
+    email: z.string().transform((v) => v.trim().toLowerCase()).pipe(z.email("Enter a valid email address").max(200)),
+    organization: configuredText("Organization / institution", 160, required("organization")),
+    designation: configuredText("Designation", 120, required("designation")),
+    department: configuredText("Department / industry", 120, required("department")),
+    city: configuredText("City", 80, required("city")),
+    category: z.enum(categoryValues, "Select your category"),
+    previous_participation: z.preprocess((v) => v === "yes" || v === "true" || v === true, z.boolean()),
+    consent: z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean().refine((v) => v, "You must accept the privacy policy to register")),
+    website: optionalText(0).optional(), // honeypot: must stay empty
+  });
+}
+
+export const registrationSchema = createRegistrationSchema(DEFAULT_REGISTRATION_FORM_CONFIG);
 
 export type RegistrationInput = z.output<typeof registrationSchema>;
 

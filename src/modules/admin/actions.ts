@@ -11,7 +11,7 @@ import { getAdmin, requirePermission } from "@/lib/auth";
 import { supabasePaymentRepository as payRepo } from "@/modules/payments/repository";
 import { adminRecordRefund, adminRejectPayment, adminStartReview, adminVerifyPayment } from "@/modules/payments/service";
 import { normalizePhone } from "@/modules/registration/schemas";
-import { adminUserSchema, editionSettingsSchema, istToIso, participantEditSchema, paymentSettingsSchema } from "./schemas";
+import { adminUserSchema, editionSettingsSchema, istToIso, participantEditSchema, paymentSettingsSchema, registrationAnswerEditSchema } from "./schemas";
 import { proofSignedUrl } from "./queries";
 
 const db = () => createAdminClient();
@@ -62,14 +62,27 @@ export async function updateParticipant(fd: FormData) {
   await run(path, "Participant updated.", async () => {
     const a = await requirePermission("participants.write");
     const p = participantEditSchema.safeParse(Object.fromEntries(fd));
+    const answers = registrationAnswerEditSchema.safeParse(Object.fromEntries(fd));
     const mobile = p.success ? normalizePhone(p.data.mobile) : null;
     const wa = p.success && p.data.whatsapp ? normalizePhone(p.data.whatsapp) : null;
-    if (!p.success || !mobile || (p.data.whatsapp && !wa)) throw new Error("invalid_input");
+    if (!p.success || !answers.success || !mobile || (p.data.whatsapp && !wa)) throw new Error("invalid_input");
     const { data: before } = await db().from("participants").select("*").eq("id", pid).maybeSingle();
+    const { data: beforeAnswers, error: answersError } = await db().from("registrations").select("participant_id,category,previous_participation").eq("id", regId).maybeSingle();
+    if (answersError || !before || !beforeAnswers || beforeAnswers.participant_id !== pid) throw new Error("invalid_input");
     const patch = { ...p.data, mobile, whatsapp: wa };
-    const { error } = await db().from("participants").update(patch).eq("id", pid);
+    const { error } = await db().rpc("admin_update_participant_and_registration", {
+      p_registration: regId,
+      p_participant: pid,
+      p_participant_data: patch,
+      p_category: answers.data.category,
+      p_previous_participation: answers.data.previous_participation,
+    });
     if (error) throw new Error(error.message);
     await audit(a.adminId, "participant.updated", "participant", pid, before, patch);
+    await audit(a.adminId, "registration.answers_updated", "registration", regId, {
+      category: beforeAnswers.category,
+      previous_participation: beforeAnswers.previous_participation,
+    }, answers.data);
   });
 }
 

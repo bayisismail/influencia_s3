@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { normalizePhone, registrationSchema } from "@/modules/registration/schemas";
+import { DEFAULT_REGISTRATION_FORM_CONFIG, normalizeRegistrationFormConfig } from "@/modules/registration/form-config";
+import { createRegistrationSchema, normalizePhone, registrationSchema } from "@/modules/registration/schemas";
 import { lookupStatus, registerParticipant, type Availability, type RegistrationRepository, type StatusRecord } from "@/modules/registration/service";
 import { rateLimit, resetRateLimits } from "@/lib/rate-limit";
 
@@ -48,6 +49,33 @@ describe("schemas", () => {
     for (const c of ["entrepreneur","corporate_professional","college_faculty","student","business_owner","manager_leader","general_public"])
       expect(registrationSchema.safeParse({ ...valid, category: c }).success).toBe(true);
   });
+  it("applies configured requiredness and accepts hidden optional fields", () => {
+    const config = {
+      ...DEFAULT_REGISTRATION_FORM_CONFIG,
+      fields: DEFAULT_REGISTRATION_FORM_CONFIG.fields.map((field) =>
+        field.id === "organization" || field.id === "city"
+          ? { ...field, required: false, visible: field.id !== "city" }
+          : field,
+      ),
+    };
+    const raw = { ...valid, organization: "", city: undefined };
+    expect(createRegistrationSchema(config).safeParse(raw).success).toBe(true);
+    const requiredConfig = {
+      ...config,
+      fields: config.fields.map((field) => field.id === "organization" ? { ...field, required: true } : field),
+    };
+    expect(createRegistrationSchema(requiredConfig).safeParse({ ...raw, organization: "" }).success).toBe(false);
+  });
+  it("keeps core fields visible and required when loading stored settings", () => {
+    const saved = {
+      ...DEFAULT_REGISTRATION_FORM_CONFIG,
+      fields: DEFAULT_REGISTRATION_FORM_CONFIG.fields.map((field) =>
+        field.id === "email" ? { ...field, visible: false, required: false } : field,
+      ),
+    };
+    const config = normalizeRegistrationFormConfig(saved);
+    expect(config.fields.find((field) => field.id === "email")).toMatchObject({ visible: true, required: true });
+  });
 });
 
 describe("registerParticipant", () => {
@@ -61,6 +89,19 @@ describe("registerParticipant", () => {
   it("returns field errors on invalid input and never hits the repo", async () => {
     const r = await registerParticipant("INF3", { ...valid, email: "bad" }, fakeRepo());
     expect(r).toMatchObject({ ok: false, code: "validation" });
+  });
+  it("accepts omitted answers when the administrator hides optional fields", async () => {
+    const config = {
+      ...DEFAULT_REGISTRATION_FORM_CONFIG,
+      fields: DEFAULT_REGISTRATION_FORM_CONFIG.fields.map((field) =>
+        field.id === "organization" ? { ...field, visible: false, required: false } : field,
+      ),
+    };
+    const raw = { ...valid, organization: undefined };
+    const seen: Record<string, unknown>[] = [];
+    const result = await registerParticipant("INF3", raw, fakeRepo({}, seen), new Date(), config);
+    expect(result).toMatchObject({ ok: true });
+    expect(seen[0].organization).toBeNull();
   });
   it("blocks duplicates", async () => {
     const repo = fakeRepo();
