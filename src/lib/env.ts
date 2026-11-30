@@ -1,10 +1,12 @@
 import { z } from "zod";
 
 /** Public (browser-safe) variables. */
-const publicSchema = z.object({
-  NEXT_PUBLIC_SITE_URL: z.url(),
+const supabasePublicSchema = z.object({
   NEXT_PUBLIC_SUPABASE_URL: z.url(),
   NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1),
+});
+const publicSchema = supabasePublicSchema.extend({
+  NEXT_PUBLIC_SITE_URL: z.url(),
 });
 
 /** Server-only secrets. Never import this from client code. */
@@ -22,6 +24,14 @@ export function publicEnv() {
   // Literal access so Next can inline NEXT_PUBLIC_* in the browser bundle.
   return publicSchema.parse({
     NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
+    NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+  });
+}
+
+export function supabasePublicEnv() {
+  // Supabase clients don't need the canonical site URL to connect.
+  return supabasePublicSchema.parse({
     NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
   });
