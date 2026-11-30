@@ -36,7 +36,7 @@ insert into admin_users (auth_user_id, role_code, display_name)
 values ('<USER-UUID>', 'super_admin', 'Your Name');
 ```
 Further admins are created from **Administrators** in the dashboard (super admin only). Exports are CSV (UTF-8 with BOM; opens in Excel).
-Admins with content-management access can configure the public registration form under **Content → Reserve Your Seat**. Participant registrations can be status-managed, removed from/restored to the active list (soft removal preserves payment and audit history), and edited from their detail pages.
+Admins with content-management access can configure the public registration form under **Content → Reserve Your Seat**. Participant registrations can be status-managed, removed from/restored to the active list (soft removal preserves payment and audit history), and edited from their detail pages. Only closed, unfeatured draft editions with no registrations or linked content can be permanently deleted from **Editions**.
 
 ## Email, attendance & certificates (Phase 7)
 - **Email** uses the Resend REST API. Set `EMAIL_PROVIDER_API_KEY` and `EMAIL_FROM` (a verified sender) on the server. Without them nothing breaks: each attempt is recorded as failed (`email_not_configured`) in Admin → Notifications, and WhatsApp click-to-chat links on each participant page still work. Templates are editable in the admin; `{{group_link}}` is only filled for confirmed participants.
