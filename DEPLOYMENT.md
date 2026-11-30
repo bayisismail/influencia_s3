@@ -50,9 +50,9 @@ GitHub Actions (`.github/workflows/ci.yml`) then runs lint, typecheck, unit test
 | Variable | Value | Secret? |
 |---|---|---|
 | `NEXT_PUBLIC_SITE_URL` | `https://<your-host>` (no trailing slash/path) | no |
-| `NEXT_PUBLIC_SUPABASE_URL` | production project URL | no |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | publishable key | no (public by design) |
-| `SUPABASE_SERVICE_ROLE_KEY` | **secret** key | **yes** |
+| `NEXT_PUBLIC_SUPABASE_URL` (or Vercel integration `SUPABASE_URL`) | production project URL | no |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` (or Vercel integration `SUPABASE_PUBLISHABLE_KEY`) | publishable key | no (public by design) |
+| `SUPABASE_SERVICE_ROLE_KEY` (or Vercel integration `SUPABASE_SECRET_KEY`) | **secret** key | **yes** |
 | `QR_SIGNING_SECRET` | `openssl rand -hex 32` (new value, not the dev one) | **yes** |
 | `ADMIN_MFA` | `required` | no |
 | `EMAIL_PROVIDER_API_KEY`, `EMAIL_FROM` | Resend key; `Influencia <no-reply@your-domain>` | key: **yes** |

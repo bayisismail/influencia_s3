@@ -2,8 +2,11 @@ import type { NextConfig } from "next";
 
 const dev = process.env.NODE_ENV !== "production";
 
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? process.env.SUPABASE_URL;
+const supabasePublishableKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? process.env.SUPABASE_PUBLISHABLE_KEY;
+
 // Only OUR Supabase project may be fetched/optimised or connected to (a wildcard would let anyone use our free image quota).
-const supabaseHost = (() => { try { return new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").hostname; } catch { return null; } })();
+const supabaseHost = (() => { try { return new URL(supabaseUrl ?? "").hostname; } catch { return null; } })();
 const sb = supabaseHost ?? "*.supabase.co";
 
 /**
@@ -40,6 +43,11 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // Only public Supabase values are mapped for browser use. Never add SUPABASE_SECRET_KEY here.
+  env: {
+    ...(supabaseUrl ? { NEXT_PUBLIC_SUPABASE_URL: supabaseUrl } : {}),
+    ...(supabasePublishableKey ? { NEXT_PUBLIC_SUPABASE_ANON_KEY: supabasePublishableKey } : {}),
+  },
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
