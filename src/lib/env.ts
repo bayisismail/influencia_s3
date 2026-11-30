@@ -39,7 +39,10 @@ export function supabasePublicEnv() {
 
 export function serverEnv() {
   if (typeof window !== "undefined") throw new Error("serverEnv() called in the browser");
-  return serverSchema.parse(process.env);
+  return serverSchema.parse({
+    ...process.env,
+    SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SECRET_KEY,
+  });
 }
 
 /** Razorpay is optional; registration must work without it. */
