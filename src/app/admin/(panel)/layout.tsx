@@ -8,6 +8,7 @@ import { signOut } from "@/modules/admin/actions";
 const NAV: { href: string; label: string; perm?: Permission[] }[] = [
   { href: "/admin", label: "Dashboard" },
   { href: "/admin/participants", label: "Participants", perm: ["participants.read"] },
+  { href: "/admin/participants?edition=all", label: "All participants", perm: ["participants.read"] },
   { href: "/admin/payments", label: "Payments", perm: ["payments.read"] },
   { href: "/admin/attendance", label: "Attendance", perm: ["attendance.manage"] },
   { href: "/admin/certificates", label: "Certificates", perm: ["certificates.manage"] },

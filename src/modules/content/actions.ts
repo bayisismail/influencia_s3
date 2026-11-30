@@ -273,7 +273,13 @@ export async function deleteUnusedEdition(fd: FormData) {
     if (!before) throw new Error("edition_not_found");
     if (text(fd, "confirmCode").trim().toUpperCase() !== before.code) fail("edition_confirmation_mismatch");
     const { error } = await db().rpc("delete_unused_edition", { p_edition: id });
-    if (error) fail(error.message);
+    if (error) {
+      if (error.code === "PGRST202" || error.code === "42883" ||
+        (error.code === "42501" && error.message.includes("delete_unused_edition"))) {
+        fail("edition_delete_migration_missing");
+      }
+      fail(error.message);
+    }
     await audit(a.adminId, "edition.deleted", "event_edition", id, before, { deleted: true });
   });
 }

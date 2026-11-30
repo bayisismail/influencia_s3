@@ -35,7 +35,7 @@ export interface GalleryRow { id: string; edition_id: string; storage_path: stri
 export async function getGallery(opts: { editionCode?: string; limit?: number } = {}): Promise<{ items: GalleryRow[]; editions: { id: string; code: string; title: string }[] }> {
   "use cache"; cacheTag(CONTENT_TAG); cacheLife("minutes");
   const db = createPublicClient();
-  const { data: eds } = await db.from("event_editions").select("id,code,title").order("edition_number");
+  const { data: eds } = await db.from("event_editions").select("id,code,title").neq("status", "draft").order("edition_number");
   const editions = eds ?? [];
   let q = db.from("media_gallery").select("id,edition_id,storage_path,caption,featured").order("featured", { ascending: false }).order("sort_order").order("created_at", { ascending: false });
   const ed = opts.editionCode ? editions.find((e) => e.code === opts.editionCode) : null;
@@ -47,7 +47,8 @@ export async function getGallery(opts: { editionCode?: string; limit?: number } 
 export interface EditionPublic { id: string; code: string; edition_number: number; title: string; subtitle: string | null; starts_at: string | null; venue_name: string | null; venue_city: string | null; status: string }
 export async function getPublicEditions(): Promise<EditionPublic[]> {
   "use cache"; cacheTag(CONTENT_TAG); cacheLife("minutes");
-  const { data } = await createPublicClient().from("event_editions").select("id,code,edition_number,title,subtitle,starts_at,venue_name,venue_city,status").order("edition_number");
+  const { data } = await createPublicClient().from("event_editions").select("id,code,edition_number,title,subtitle,starts_at,venue_name,venue_city,status")
+    .neq("status", "draft").order("edition_number");
   return (data ?? []) as EditionPublic[];
 }
 
