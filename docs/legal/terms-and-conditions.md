@@ -16,7 +16,7 @@ These terms apply when you register for **Influencia – Edition 3** ("the event
 - The programme, timings and speaker line-up may change; we will tell registered participants.
 
 ## 2. Who can register
-The event is open to entrepreneurs, corporate professionals, college faculty, students, business owners, managers and leaders, and the general public. You must give accurate details. Participants under 18 may attend only with a parent or guardian's consent.
+The event is open to entrepreneurs, corporate professionals, college faculty, business owners, and managers and leaders. You must give accurate details. Participants under 18 may attend only with a parent or guardian's consent.
 
 ## 3. Registration and seat confirmation
 1. Submitting the form creates a **registration reference**; it does **not** guarantee a seat.

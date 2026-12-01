@@ -3,7 +3,7 @@ import Link from "next/link";
 import { startTransition, useActionState, useState } from "react";
 import { submitRegistration, type RegisterState } from "@/modules/registration/actions";
 import { CATEGORIES } from "@/modules/registration/categories";
-import type { RegistrationFormConfig, RegistrationFormField } from "@/modules/registration/form-config";
+import type { CustomRegistrationField, RegistrationFormConfig, RegistrationFormField } from "@/modules/registration/form-config";
 import { contacts, edition, waLink } from "@/modules/events/site-content";
 import { Field, inputCls } from "./Field";
 import { PaymentPanel } from "./PaymentPanel";
@@ -42,6 +42,63 @@ export function RegistrationForm({ config }: { config: RegistrationFormConfig })
   const fe = state && !state.ok ? state.fieldErrors ?? {} : {};
   const e = (k: string) => fe[k];
   const sel = (k: string) => ({ id: k, name: k, className: inputCls, "aria-invalid": e(k) ? true : undefined, "aria-describedby": e(k) ? `${k}-err` : undefined });
+  const renderCustomField = (field: CustomRegistrationField) => {
+    const name = `custom_${field.id}`;
+    const errors = e(name);
+    const descriptionIds = errors?.length ? `${name}-err` : field.hint ? `${name}-hint` : undefined;
+    const inputProps = {
+      id: name,
+      name,
+      required: field.required,
+      "aria-invalid": errors?.length ? true : undefined,
+      "aria-describedby": descriptionIds,
+    };
+
+    switch (field.type) {
+      case "short_answer":
+        return <Field label={field.label} name={name} hint={field.hint} errors={errors}><input {...inputProps} className={inputCls} /></Field>;
+      case "paragraph":
+        return <Field label={field.label} name={name} hint={field.hint} errors={errors}><textarea {...inputProps} rows={4} maxLength={5000} className={inputCls} /></Field>;
+      case "number":
+        return <Field label={field.label} name={name} hint={field.hint} errors={errors}><input {...inputProps} type="number" step="any" className={inputCls} /></Field>;
+      case "date":
+        return <Field label={field.label} name={name} hint={field.hint} errors={errors}><input {...inputProps} type="date" className={inputCls} /></Field>;
+      case "dropdown":
+        return (
+          <Field label={field.label} name={name} hint={field.hint} errors={errors}>
+            <select {...inputProps} defaultValue="" className={inputCls}>
+              <option value="" disabled>Select…</option>
+              {field.options.map((option) => <option key={option} value={option}>{option}</option>)}
+            </select>
+          </Field>
+        );
+      case "multiple_choice":
+      case "checkboxes":
+      case "yes_no":
+        return (
+          <fieldset aria-describedby={descriptionIds}>
+            <legend className="text-sm font-medium text-charcoal">{field.label}{field.required ? " *" : ""}</legend>
+            {field.hint && <p id={`${name}-hint`} className="mt-1 text-xs text-charcoal/70">{field.hint}</p>}
+            <div className="mt-2 space-y-2">
+              {field.options.map((option) => (
+                <label key={option} className="flex items-center gap-2 text-sm text-charcoal">
+                  <input
+                    type={field.type === "checkboxes" ? "checkbox" : "radio"}
+                    name={name}
+                    value={option}
+                    required={field.type === "checkboxes" ? undefined : field.required}
+                    aria-invalid={errors?.length ? true : undefined}
+                    className="h-4 w-4 accent-crimson"
+                  />
+                  {option}
+                </label>
+              ))}
+            </div>
+            {errors?.length ? <p id={`${name}-err`} role="alert" className="mt-1 text-sm text-crimson">{errors[0]}</p> : null}
+          </fieldset>
+        );
+    }
+  };
   const renderField = (field: RegistrationFormField) => {
     if (!field.visible) return null;
     const required = field.required;
@@ -91,6 +148,7 @@ export function RegistrationForm({ config }: { config: RegistrationFormConfig })
       {state && !state.ok && <p role="alert" className="rounded-xl bg-crimson/10 p-4 text-crimson">{MESSAGES[state.code]}</p>}
       <div className="grid gap-6 sm:grid-cols-2">
         {config.fields.map((field) => <div key={field.id}>{renderField(field)}</div>)}
+        {config.customFields.map((field) => <div key={field.id}>{renderCustomField(field)}</div>)}
       </div>
 
       {/* Honeypot: hidden from people and assistive tech */}

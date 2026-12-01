@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { summarizePayments, summarizeRegistrations } from "@/modules/admin/stats";
 import { csvCell, toCsv } from "@/modules/admin/csv";
-import { adminUserSchema, editionSettingsSchema, isoToIstInput, istToIso, participantDeletionSchema, paymentSettingsSchema } from "@/modules/admin/schemas";
+import { adminUserSchema, editionSettingsSchema, isoToIstInput, istToIso, participantDeletionSchema, paymentSettingsSchema, registrationAnswerEditSchema } from "@/modules/admin/schemas";
 import { can, PERMISSIONS, ROLE_PERMISSIONS } from "@/lib/rbac";
 
 describe("dashboard stats", () => {
@@ -49,6 +49,15 @@ describe("settings validation", () => {
     expect(istToIso("2026-12-19T09:00")).toBe("2026-12-19T03:30:00.000Z");
     expect(isoToIstInput("2026-12-19T03:30:00.000Z")).toBe("2026-12-19T09:00");
     expect(istToIso("")).toBeNull(); expect(() => istToIso("nope")).toThrow();
+  });
+
+  describe("registration answer editing", () => {
+    it("preserves support for historical category values in admin edits", () => {
+      expect(registrationAnswerEditSchema.safeParse({
+        category: "student",
+        previous_participation: "no",
+      }).success).toBe(true);
+    });
   });
   it("edition: rejects negative capacity and non-WhatsApp group links", () => {
     const base = { title: "Edition 3", capacity: "200", status: "active" };

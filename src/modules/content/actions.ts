@@ -229,11 +229,18 @@ export async function saveRegistrationForm(fd: FormData) {
         order: Number(text(fd, `order_${index}`)),
       };
     });
+    let customFields: unknown;
+    try {
+      customFields = JSON.parse(text(fd, "customFields"));
+    } catch {
+      fail();
+    }
     const p = registrationFormConfigSchema.safeParse({
       title: text(fd, "title"),
       description: text(fd, "description"),
       submitLabel: text(fd, "submitLabel"),
       fields,
+      customFields,
     });
     if (!p.success) fail();
     const { data: before } = await db().from("site_settings").select("value").eq("key", "registration_form").maybeSingle();

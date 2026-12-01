@@ -3,7 +3,7 @@ import { requirePageAccess } from "@/lib/auth";
 import { can } from "@/lib/rbac";
 import { changeRegistrationStatus, removeRegistrationFromList, restoreRegistrationToList } from "@/modules/admin/actions";
 import { latestPayment, listRegistrations, PAGE_SIZE, resolveEdition } from "@/modules/admin/queries";
-import { CATEGORIES } from "@/modules/registration/schemas";
+import { ALL_CATEGORIES } from "@/modules/registration/categories";
 import { Badge, btn, btnGhost, EditionSwitcher, field, Flash, PageTitle, Td, Th, type SP } from "@/components/admin/ui";
 
 const STATUSES = ["submitted", "payment_pending", "proof_submitted", "under_verification", "confirmed", "rejected", "cancelled", "waitlisted"];
@@ -88,7 +88,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
         <input type="hidden" name="edition" value={allEditionsView ? "all" : edition?.code ?? ""} />
         <input name="q" defaultValue={sp.q} placeholder="Search name, email, mobile, organization" aria-label="Search" className={field} />
         <select name="status" defaultValue={sp.status ?? ""} aria-label="Status" className={field}><option value="">All statuses</option>{STATUSES.map((s) => <option key={s} value={s}>{s.replace(/_/g, " ")}</option>)}</select>
-        <select name="category" defaultValue={sp.category ?? ""} aria-label="Category" className={field}><option value="">All categories</option>{CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</select>
+        <select name="category" defaultValue={sp.category ?? ""} aria-label="Category" className={field}><option value="">All categories</option>{ALL_CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</select>
         <select name="removed" defaultValue={removed ? "true" : "false"} aria-label="List visibility" className={field}><option value="false">Active list</option><option value="true">Removed</option></select>
         <button className={btn}>Filter</button>
       </form>
@@ -115,7 +115,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
                   <div>{registration.participants.email}</div>
                   <div className="text-xs text-charcoal/60">{registration.participants.mobile}</div>
                 </Td>
-                <Td>{CATEGORIES.find((category) => category.value === registration.category)?.label}</Td>
+                <Td>{ALL_CATEGORIES.find((category) => category.value === registration.category)?.label}</Td>
                 <Td>
                   <Badge value={registration.status} />
                   {registration.removed_at && <p className="mt-1 text-xs text-charcoal/60">Removed from active list</p>}

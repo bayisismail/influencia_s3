@@ -18,11 +18,14 @@ export type RegisterState = RegisterResult | null;
 
 export async function submitRegistration(_prev: RegisterState, formData: FormData): Promise<RegisterState> {
   if (!(await rateLimitShared(await clientKey("register"), 5, 10 * 60_000))) return { ok: false, code: "unavailable" };
-  const raw = Object.fromEntries(formData.entries());
+  const raw: Record<string, unknown> = Object.fromEntries(formData.entries());
   // Honeypot: pretend success so bots learn nothing.
   if (typeof raw.website === "string" && raw.website.length > 0) return { ok: true, reference: "INF3-000000" };
   try {
     const config = await getRegistrationFormConfig();
+    for (const field of config.customFields) {
+      if (field.type === "checkboxes") raw[`custom_${field.id}`] = formData.getAll(`custom_${field.id}`);
+    }
     const result = await registerParticipant(edition.code, raw, repo, new Date(), config);
     if (result.ok) { const id = await registrationIdByReference(result.reference); if (id) await notify("registration_ack", id); }
     return result;

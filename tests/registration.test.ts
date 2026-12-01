@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { DEFAULT_REGISTRATION_FORM_CONFIG, normalizeRegistrationFormConfig } from "@/modules/registration/form-config";
+import { registrationFormConfigSchema } from "@/modules/registration/form-config-schema";
 import { createRegistrationSchema, normalizePhone, registrationSchema } from "@/modules/registration/schemas";
 import { lookupStatus, registerParticipant, type Availability, type RegistrationRepository, type StatusRecord } from "@/modules/registration/service";
 import { rateLimit, resetRateLimits } from "@/lib/rate-limit";
@@ -45,9 +46,11 @@ describe("schemas", () => {
     expect(r.success).toBe(false);
     if (!r.success) expect(Object.keys(r.error.flatten().fieldErrors)).toEqual(expect.arrayContaining(["category", "email", "consent"]));
   });
-  it("accepts all seven categories", () => {
-    for (const c of ["entrepreneur","corporate_professional","college_faculty","student","business_owner","manager_leader","general_public"])
+  it("accepts the five current categories and rejects retired choices", () => {
+    for (const c of ["entrepreneur","corporate_professional","college_faculty","business_owner","manager_leader"])
       expect(registrationSchema.safeParse({ ...valid, category: c }).success).toBe(true);
+    for (const c of ["student", "general_public"])
+      expect(registrationSchema.safeParse({ ...valid, category: c }).success).toBe(false);
   });
   it("applies configured requiredness and accepts hidden optional fields", () => {
     const config = {
@@ -76,6 +79,66 @@ describe("schemas", () => {
     const config = normalizeRegistrationFormConfig(saved);
     expect(config.fields.find((field) => field.id === "email")).toMatchObject({ visible: true, required: true });
   });
+  it("supports all custom question types with validation and typed answers", () => {
+    const types = ["short_answer", "paragraph", "dropdown", "multiple_choice", "checkboxes", "yes_no", "number", "date"] as const;
+    const customFields = types.map((type, index) => ({
+      id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+      type,
+      label: `Question ${index + 1}`,
+      hint: "",
+      required: true,
+      options: ["dropdown", "multiple_choice", "checkboxes"].includes(type)
+        ? ["First", "Second"]
+        : type === "yes_no" ? ["No", "Yes"] : [],
+      order: index + 1,
+    }));
+    const config = { ...DEFAULT_REGISTRATION_FORM_CONFIG, customFields };
+    const raw = {
+      ...valid,
+      customFields,
+      ...Object.fromEntries(customFields.map((field) => [`custom_${field.id}`, ({
+        short_answer: "Short answer",
+        paragraph: "Line one\nLine two",
+        dropdown: "First",
+        multiple_choice: "Second",
+        checkboxes: ["First"],
+        yes_no: "Yes",
+        number: "12.5",
+        date: "2026-12-01",
+      })[field.type]])),
+    };
+
+    const parsed = createRegistrationSchema(config).parse(raw) as Record<string, unknown>;
+    expect(parsed[`custom_${customFields[2].id}`]).toBe("First");
+    expect(parsed[`custom_${customFields[4].id}`]).toEqual(["First"]);
+    expect(parsed[`custom_${customFields[6].id}`]).toBe(12.5);
+    expect(parsed[`custom_${customFields[7].id}`]).toBe("2026-12-01");
+    expect(createRegistrationSchema(config).safeParse({
+      ...raw,
+      [`custom_${customFields[2].id}`]: "Not an option",
+      [`custom_${customFields[7].id}`]: "2026-02-30",
+    }).success).toBe(false);
+  });
+  it("validates custom question options before saving form settings", () => {
+    const customFields = [{
+      id: "00000000-0000-4000-8000-000000000001",
+      type: "dropdown" as const,
+      label: "Choose one",
+      hint: "",
+      required: false,
+      options: ["Same", "Same"],
+      order: 1,
+    }];
+    const config = {
+      ...DEFAULT_REGISTRATION_FORM_CONFIG,
+      customFields,
+    };
+    expect(registrationFormConfigSchema.safeParse(config).success).toBe(false);
+    expect(registrationFormConfigSchema.safeParse({
+      ...config,
+      customFields: [{ ...customFields[0], options: ["One", "Two"] }],
+    }).success).toBe(true);
+  });
 });
 
 describe("registerParticipant", () => {
@@ -102,6 +165,31 @@ describe("registerParticipant", () => {
     const result = await registerParticipant("INF3", raw, fakeRepo({}, seen), new Date(), config);
     expect(result).toMatchObject({ ok: true });
     expect(seen[0].organization).toBeNull();
+  });
+  it("stores custom answers with their question labels for admin review", async () => {
+    const field = {
+      id: "00000000-0000-4000-8000-000000000001",
+      type: "short_answer" as const,
+      label: "What do you hope to learn?",
+      hint: "",
+      required: true,
+      options: [],
+      order: 1,
+    };
+    const config = { ...DEFAULT_REGISTRATION_FORM_CONFIG, customFields: [field] };
+    const seen: Record<string, unknown>[] = [];
+    const result = await registerParticipant("INF3", {
+      ...valid,
+      [`custom_${field.id}`]: "  Better leadership  ",
+    }, fakeRepo({}, seen), new Date(), config);
+    expect(result).toMatchObject({ ok: true });
+    expect(seen[0]).not.toHaveProperty(`custom_${field.id}`);
+    expect(seen[0].custom_answers).toEqual([{
+      id: field.id,
+      label: field.label,
+      type: field.type,
+      answer: "Better leadership",
+    }]);
   });
   it("blocks duplicates", async () => {
     const repo = fakeRepo();

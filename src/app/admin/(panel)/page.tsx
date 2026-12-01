@@ -3,7 +3,7 @@ import { enforceMfa, getAdmin } from "@/lib/auth";
 import { dashboard, resolveEdition } from "@/modules/admin/queries";
 import { can } from "@/lib/rbac";
 import { Card, EditionSwitcher, Flash, PageTitle, Stat, type SP, money } from "@/components/admin/ui";
-import { CATEGORIES } from "@/modules/registration/schemas";
+import { ALL_CATEGORIES } from "@/modules/registration/categories";
 
 export default async function Page({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
@@ -14,7 +14,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
   if (!edition) return <p>No edition exists yet. Create one in the database (see README).</p>;
   const d = await dashboard(edition);
   const finance = can(a.role, "payments.read");
-  const label = (v: string) => CATEGORIES.find((c) => c.value === v)?.label ?? v;
+  const label = (v: string) => ALL_CATEGORIES.find((c) => c.value === v)?.label ?? v;
   const max = Math.max(1, ...Object.values(d.reg.byCategory));
   return (
     <>
