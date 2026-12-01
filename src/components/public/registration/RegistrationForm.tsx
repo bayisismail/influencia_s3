@@ -2,7 +2,6 @@
 import Link from "next/link";
 import { startTransition, useActionState, useState } from "react";
 import { submitRegistration, type RegisterState } from "@/modules/registration/actions";
-import { CATEGORIES } from "@/modules/registration/categories";
 import type { CustomRegistrationField, RegistrationFormConfig, RegistrationFormField } from "@/modules/registration/form-config";
 import { contacts, edition, waLink } from "@/modules/events/site-content";
 import { Field, inputCls } from "./Field";
@@ -119,15 +118,6 @@ export function RegistrationForm({ config }: { config: RegistrationFormConfig })
       case "department":
       case "city":
         return <Field label={field.label} name={field.id} hint={field.hint} errors={e(field.id)}><input {...props} autoComplete={field.id === "city" ? "address-level2" : undefined} /></Field>;
-      case "category":
-        return (
-          <Field label={field.label} name={field.id} hint={field.hint} errors={e(field.id)}>
-            <select {...props} defaultValue="">
-              <option value="" disabled>Select…</option>
-              {CATEGORIES.map((category) => <option key={category.value} value={category.value}>{category.label}</option>)}
-            </select>
-          </Field>
-        );
       case "previous_participation":
         return (
           <Field label={field.label} name={field.id} hint={field.hint} errors={e(field.id)}>

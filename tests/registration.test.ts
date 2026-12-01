@@ -8,7 +8,7 @@ import { rateLimit, resetRateLimits } from "@/lib/rate-limit";
 const valid = {
   full_name: "  Test  Person ", mobile: "98765 43210", whatsapp: "", email: " Test@Example.COM ",
   organization: "Org", designation: "Mgr", department: "Ops", city: "Calicut",
-  category: "manager_leader", previous_participation: "no", consent: "on",
+  previous_participation: "no", consent: "on",
 };
 
 function fakeRepo(over: Partial<Availability> = {}, seen: Record<string, unknown>[] = []): RegistrationRepository & { rec?: StatusRecord } {
@@ -41,16 +41,15 @@ describe("schemas", () => {
     expect(r.email).toBe("test@example.com");
     expect(r.mobile).toBe("+919876543210");
   });
-  it("rejects bad category, email, missing consent", () => {
-    const r = registrationSchema.safeParse({ ...valid, category: "alien", email: "x", consent: undefined });
-    expect(r.success).toBe(false);
-    if (!r.success) expect(Object.keys(r.error.flatten().fieldErrors)).toEqual(expect.arrayContaining(["category", "email", "consent"]));
+  it("assigns General public without asking for a participant category", () => {
+    expect(DEFAULT_REGISTRATION_FORM_CONFIG.fields.map((field) => field.id)).not.toContain("category");
+    expect(registrationSchema.parse(valid).category).toBe("general_public");
+    expect(registrationSchema.parse({ ...valid, category: "entrepreneur" }).category).toBe("general_public");
   });
-  it("accepts the five current categories and rejects retired choices", () => {
-    for (const c of ["entrepreneur","corporate_professional","college_faculty","business_owner","manager_leader"])
-      expect(registrationSchema.safeParse({ ...valid, category: c }).success).toBe(true);
-    for (const c of ["student", "general_public"])
-      expect(registrationSchema.safeParse({ ...valid, category: c }).success).toBe(false);
+  it("rejects invalid email and missing consent", () => {
+    const r = registrationSchema.safeParse({ ...valid, email: "x", consent: undefined });
+    expect(r.success).toBe(false);
+    if (!r.success) expect(Object.keys(r.error.flatten().fieldErrors)).toEqual(expect.arrayContaining(["email", "consent"]));
   });
   it("applies configured requiredness and accepts hidden optional fields", () => {
     const config = {
@@ -147,6 +146,7 @@ describe("registerParticipant", () => {
     const r = await registerParticipant("INF3", valid, fakeRepo({}, seen));
     expect(r).toEqual({ ok: true, reference: "INF3-ABC234" });
     expect(seen[0]).not.toHaveProperty("consent");
+    expect(seen[0].category).toBe("general_public");
     expect(seen[0].whatsapp).toBeNull();
   });
   it("returns field errors on invalid input and never hits the repo", async () => {

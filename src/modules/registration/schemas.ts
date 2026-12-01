@@ -9,7 +9,7 @@ import {
 } from "./form-config";
 export { CATEGORIES };
 
-const categoryValues = CATEGORIES.map((c) => c.value) as [string, ...string[]];
+const AUTOMATIC_REGISTRATION_CATEGORY = "general_public";
 
 /** Strip control characters and collapse whitespace. */
 export function clean(s: string): string {
@@ -108,7 +108,10 @@ export function createRegistrationSchema(config: RegistrationFormConfig) {
     designation: configuredText("Designation", 120, required("designation")),
     department: configuredText("Department / industry", 120, required("department")),
     city: configuredText("City", 80, required("city")),
-    category: z.enum(categoryValues, "Select your category"),
+    category: z.preprocess(
+      () => AUTOMATIC_REGISTRATION_CATEGORY,
+      z.literal(AUTOMATIC_REGISTRATION_CATEGORY),
+    ),
     previous_participation: z.preprocess((v) => v === "yes" || v === "true" || v === true, z.boolean()),
     consent: z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean().refine((v) => v, "You must accept the privacy policy to register")),
     website: optionalText(0).optional(), // honeypot: must stay empty

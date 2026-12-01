@@ -4,7 +4,7 @@ import { CUSTOM_REGISTRATION_FIELD_TYPES, REGISTRATION_FORM_FIELDS } from "./for
 const fieldSchema = z.object({
   id: z.enum([
     "full_name", "email", "mobile", "whatsapp", "organization",
-    "designation", "department", "city", "category", "previous_participation",
+    "designation", "department", "city", "previous_participation",
   ]),
   label: z.string().trim().min(1).max(80),
   hint: z.string().trim().max(180),
