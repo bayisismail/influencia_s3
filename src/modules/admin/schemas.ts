@@ -69,6 +69,11 @@ export const participantDeletionSchema = z.object({
   confirmation: z.literal("DELETE"),
 });
 
+export const scholarshipAmountSchema = z.string().trim()
+  .regex(/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/)
+  .transform(Number)
+  .pipe(z.number().finite().gt(0).max(10_000_000));
+
 export const registrationAnswerEditSchema = z.object({
   category: z.enum(ALL_CATEGORIES.map((category) => category.value) as [string, ...string[]]),
   previous_participation: z.enum(["yes", "no"]).transform((value) => value === "yes"),

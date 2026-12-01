@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { summarizePayments, summarizeRegistrations } from "@/modules/admin/stats";
 import { csvCell, toCsv } from "@/modules/admin/csv";
-import { adminUserSchema, editionSettingsSchema, isoToIstInput, istToIso, participantDeletionSchema, paymentSettingsSchema, registrationAnswerEditSchema } from "@/modules/admin/schemas";
+import { adminUserSchema, editionSettingsSchema, isoToIstInput, istToIso, participantDeletionSchema, paymentSettingsSchema, registrationAnswerEditSchema, scholarshipAmountSchema } from "@/modules/admin/schemas";
 import { can, PERMISSIONS, ROLE_PERMISSIONS } from "@/lib/rbac";
 
 describe("dashboard stats", () => {
@@ -45,6 +45,13 @@ describe("csv export", () => {
 });
 
 describe("settings validation", () => {
+  it("accepts positive scholarship amounts with at most two decimal places", () => {
+    expect(scholarshipAmountSchema.parse("1250.50")).toBe(1250.5);
+    for (const amount of ["", "0", "-1", "1.999", "10000001"]) {
+      expect(scholarshipAmountSchema.safeParse(amount).success).toBe(false);
+    }
+  });
+
   it("converts IST datetime-local to UTC and back", () => {
     expect(istToIso("2026-12-19T09:00")).toBe("2026-12-19T03:30:00.000Z");
     expect(isoToIstInput("2026-12-19T03:30:00.000Z")).toBe("2026-12-19T09:00");

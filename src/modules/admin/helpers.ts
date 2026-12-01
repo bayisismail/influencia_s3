@@ -29,6 +29,8 @@ export const errMsg = (e: unknown) => {
     edition_not_found: "That edition no longer exists.", edition_confirmation_mismatch: "Type the edition code exactly to confirm deletion.",
     edition_not_deletable: "Only closed, unfeatured draft editions can be deleted.", edition_in_use: "This edition has registrations or linked media/content and cannot be deleted.",
     edition_delete_migration_missing: "Edition deletion is not configured in the database. Ask the Supabase project owner to apply migration 0020_delete_unused_edition.sql, then retry.",
+    invalid_scholarship_amount: "Enter a valid scholarship amount (up to two decimal places).",
+    scholarship_approval_migration_missing: "Scholarship approval is not configured in the database. Ask the Supabase project owner to apply migration 0022_registration_scholarships.sql, then retry.",
     participant_confirmation_mismatch: "The confirmation email does not match this participant.",
     participant_not_found: "This participant no longer exists.",
     participant_delete_migration_missing: "Permanent participant deletion is not configured in the database. Ask the Supabase project owner to apply migration 0021_permanent_participant_deletion.sql, then retry.",
