@@ -103,6 +103,37 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           <p className="mt-3 text-xs text-charcoal/60">WhatsApp opens a click-to-chat with the message prepared; nothing is sent until you press send there. The official group link is only included for confirmed participants.</p>
         </Card>)}
 
+      <section id="notification-history" className="mt-6 scroll-mt-6">
+        <Card title={`Notification history (${d.notifications.length})`}>
+          {d.notifications.length === 0 ? <p className="text-sm text-charcoal/60">No notification attempts have been recorded for this registration.</p> : (
+            <ol className="divide-y divide-charcoal/5">
+              {d.notifications.map((notification) => (
+                <li key={notification.id} className="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                  <div>
+                    <p className="font-medium">
+                      {TEMPLATE_LABELS[notification.template_key as TemplateKey] ?? notification.template_key.replace(/_/g, " ")}
+                    </p>
+                    <p className="text-sm text-charcoal/70">
+                      {notification.channel === "whatsapp_link" ? "WhatsApp link" : notification.channel}
+                      {" · "}
+                      <span className={notification.status === "sent" ? "text-emerald-800" : notification.status === "failed" ? "text-red-700" : "text-amber-800"}>
+                        {notification.status}
+                      </span>
+                    </p>
+                  </div>
+                  <time className="text-xs text-charcoal/60" dateTime={notification.sent_at ?? notification.created_at}>
+                    {when(notification.sent_at ?? notification.created_at)}
+                  </time>
+                </li>
+              ))}
+            </ol>
+          )}
+          <p className="mt-4 text-xs text-charcoal/60">
+            Email entries show send attempts and provider results. Opening a WhatsApp link is not recorded as a sent message because the app cannot confirm when you press Send in WhatsApp.
+          </p>
+        </Card>
+      </section>
+
       <Card title="Payments" className="mt-6">
         {!canPay ? <ul className="text-sm">{(d.payments as { id: string; status: string }[]).map((x) => <li key={x.id}><Badge value={x.status} /></li>)}{d.payments.length === 0 && <li>No payment yet.</li>}</ul> :
           pays.length === 0 ? <p className="text-sm text-charcoal/60">No payment started.</p> :
