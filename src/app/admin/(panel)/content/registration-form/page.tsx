@@ -14,7 +14,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
       <PageTitle>Reserve Your Seat</PageTitle>
       <Flash ok={sp.ok} err={sp.err} />
       <p className="mb-4 text-sm text-charcoal/70">
-        Edit the public registration copy, built-in fields, and custom questions. Name, email, mobile, category, and privacy consent stay required; the five participant categories and legal consent links cannot be changed.
+        Edit the public registration copy, built-in fields, and custom questions. Name, email, mobile, and privacy consent stay required. Participant category is not asked; new registrations are saved as General public.
       </p>
       <Card>
         <form action={saveRegistrationForm} className="space-y-6">
@@ -25,7 +25,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
           </div>
           <div>
             <h2 className="font-serif text-xl">Fields</h2>
-            <p className="mb-3 text-xs text-charcoal/60">Use each position from 1–10 once. Required fields must be visible.</p>
+            <p className="mb-3 text-xs text-charcoal/60">Use each position from 1–{REGISTRATION_FORM_FIELDS.length} once. Required fields must be visible.</p>
             <div className="space-y-3">
               {REGISTRATION_FORM_FIELDS.map((definition, index) => {
                 const item = fields.get(definition.id)!;

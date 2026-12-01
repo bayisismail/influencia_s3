@@ -11,7 +11,7 @@ import { getAdmin, requirePermission } from "@/lib/auth";
 import { supabasePaymentRepository as payRepo } from "@/modules/payments/repository";
 import { adminRecordRefund, adminRejectPayment, adminStartReview, adminVerifyPayment } from "@/modules/payments/service";
 import { normalizePhone } from "@/modules/registration/schemas";
-import { adminUserSchema, editionSettingsSchema, istToIso, participantDeletionSchema, participantEditSchema, paymentSettingsSchema, registrationAnswerEditSchema } from "./schemas";
+import { adminUserSchema, editionSettingsSchema, istToIso, participantDeletionSchema, participantEditSchema, paymentSettingsSchema, registrationAnswerEditSchema, scholarshipAmountSchema } from "./schemas";
 import { proofSignedUrl } from "./queries";
 
 const db = () => createAdminClient();
@@ -45,13 +45,27 @@ export async function approveRegistration(fd: FormData) {
   const id = text(fd, "id"); const path = `/admin/participants/${id}`;
   await run(path, "Registration processed.", async () => {
     const a = await requirePermission("registrations.review");
+    let scholarshipAmount = 0;
+    if (text(fd, "scholarship") === "on") {
+      const parsedAmount = scholarshipAmountSchema.safeParse(text(fd, "scholarshipAmount"));
+      if (!parsedAmount.success) throw new Error("invalid_scholarship_amount");
+      scholarshipAmount = parsedAmount.data;
+    }
     const { data: pays } = await db().from("payments").select("status").eq("registration_id", id);
     const verified = (pays ?? []).some((p: { status: string }) => p.status === "verified");
     const override = text(fd, "override") === "on" && a.role === "super_admin";
     if (!verified && !override) throw new Error("payment_not_verified");
-    const { data, error } = await db().rpc("confirm_registration", { p_registration: id, p_actor: a.adminId });
+    const { data, error } = await db().rpc("confirm_registration", {
+      p_registration: id,
+      p_actor: a.adminId,
+      p_scholarship_amount: scholarshipAmount,
+    });
+    if (error?.code === "PGRST202" || error?.code === "42883") throw new Error("scholarship_approval_migration_missing");
     if (error) throw new Error(error.message);
-    await audit(a.adminId, override && !verified ? "registration.approved_override" : "registration.approved", "registration", id, null, { result: data });
+    await audit(a.adminId, override && !verified ? "registration.approved_override" : "registration.approved", "registration", id, null, {
+      result: data,
+      scholarship_amount: scholarshipAmount,
+    });
     if (data === "confirmed") await notify("registration_approved", id);
   });
 }

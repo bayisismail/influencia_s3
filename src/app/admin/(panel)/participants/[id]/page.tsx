@@ -47,6 +47,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const contactKeys: TemplateKey[] = reg.status === "confirmed" ? ["registration_approved", "event_reminder", "event_day", "post_event_thanks"] : ["registration_ack", "payment_ack"];
   const wa = can(a.role, "participants.write") ? await Promise.all(contactKeys.map(async (k) => [k, await whatsappLink(k, id)] as const)) : [];
   const canReview = can(a.role, "registrations.review"), canVerify = can(a.role, "payments.verify"), canRefund = can(a.role, "payments.refund");
+  const scholarshipAmount = Number(reg.scholarship_amount ?? 0);
   return (
     <>
       <PageTitle actions={<Badge value={reg.status} />}>{p.full_name} <span className="text-lg text-charcoal/60">· {reg.reference}</span></PageTitle>
@@ -70,9 +71,15 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         {canReview && (
           <Card title="Decision">
             <form action={approveRegistration} className="space-y-3"><input type="hidden" name="id" value={id} />
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="scholarship" defaultChecked={scholarshipAmount > 0} /> Award scholarship</label>
+              <label className="block text-sm">Scholarship amount (INR)
+                <input name="scholarshipAmount" type="number" min="0.01" max="10000000" step="0.01" inputMode="decimal" defaultValue={scholarshipAmount > 0 ? scholarshipAmount : undefined} placeholder="0.00" className={`${field} mt-1`} />
+              </label>
+              <p className="text-xs text-charcoal/60">Only recorded for tracking; it will not change the participant’s payment due. Leave the box unchecked if no scholarship is awarded.</p>
               <button className={btn} disabled={reg.status === "confirmed"}>Approve &amp; confirm seat</button>
               {a.role === "super_admin" && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="override" /> Override missing payment verification (audited)</label>}
               <p className="text-xs text-charcoal/60">Seats are allocated in a locked transaction; approval fails if capacity is full and the waiting list is off.</p></form>
+            <p className="mt-4 text-sm text-charcoal/70">Scholarship recorded: {scholarshipAmount > 0 ? money(scholarshipAmount, "INR") : "None"}.</p>
             <form action={changeRegistrationStatus} className="mt-5 grid gap-3 border-t border-charcoal/10 pt-4">
               <input type="hidden" name="id" value={id} />
               <select name="status" className={field} aria-label="New status"><option value="waitlisted">Waitlist</option><option value="rejected">Reject</option><option value="cancelled">Cancel</option></select>

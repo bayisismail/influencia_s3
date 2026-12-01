@@ -7,7 +7,6 @@ export const REGISTRATION_FORM_FIELDS = [
   { id: "designation", label: "Designation", hint: "", required: true, visible: true, locked: false },
   { id: "department", label: "Department / industry", hint: "", required: true, visible: true, locked: false },
   { id: "city", label: "City", hint: "", required: true, visible: true, locked: false },
-  { id: "category", label: "Participant category", hint: "", required: true, visible: true, locked: true },
   { id: "previous_participation", label: "Attended a previous Influencia?", hint: "", required: false, visible: true, locked: false },
 ] as const;
 
@@ -67,7 +66,7 @@ export const DEFAULT_REGISTRATION_FORM_CONFIG: RegistrationFormConfig = {
   customFields: [],
 };
 
-const REQUIRED_FIELD_IDS = new Set<RegistrationFormFieldId>(["full_name", "email", "mobile", "category"]);
+const REQUIRED_FIELD_IDS = new Set<RegistrationFormFieldId>(["full_name", "email", "mobile"]);
 const CHOICE_FIELD_TYPES = new Set<CustomRegistrationFieldType>(["dropdown", "multiple_choice", "checkboxes"]);
 const CUSTOM_FIELD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const YES_NO_OPTIONS = ["No", "Yes"];
