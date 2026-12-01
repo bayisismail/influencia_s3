@@ -35,8 +35,8 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
               <button className={btn}>Save</button></form>
             {custom.has(k) && <form action={resetNotificationTemplate} className="mt-2"><input type="hidden" name="key" value={k} /><button className={btnGhost}>Reset to default</button></form>}</details>); })}</div></Card>}
       <Card title="Recent notifications" className="mt-6"><div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr><Th>When</Th><Th>Reference</Th><Th>Type</Th><Th>Channel</Th><Th>Result</Th></tr></thead><tbody className="divide-y divide-charcoal/5">
-        {(log ?? []).map((n) => <tr key={n.id}><Td>{when(n.created_at)}</Td><Td>{(n.registrations as unknown as { reference: string } | null)?.reference ?? "—"}</Td><Td>{n.template_key.replace(/_/g, " ")}</Td><Td>{n.channel}</Td><Td className={n.status === "failed" ? "text-red-700" : "text-emerald-800"}>{n.status}{n.error ? ` (${n.error})` : ""}</Td></tr>)}
-        {!log?.length && <tr><Td className="py-6 text-center text-charcoal/60">Nothing sent yet.</Td></tr>}</tbody></table></div></Card>
+        {(log ?? []).map((n) => <tr key={n.id}><Td>{when(n.created_at)}</Td><Td>{(n.registrations as unknown as { reference: string } | null)?.reference ?? "—"}</Td><Td>{n.template_key.replace(/_/g, " ")}</Td><Td>{n.channel === "whatsapp_link" ? "WhatsApp link" : n.channel}</Td><Td className={n.status === "failed" ? "text-red-700" : n.status === "sent" ? "text-emerald-800" : "text-amber-800"}>{n.status}{n.error ? ` (${n.error})` : ""}</Td></tr>)}
+        {!log?.length && <tr><Td className="py-6 text-center text-charcoal/60">No notification activity yet.</Td></tr>}</tbody></table></div></Card>
     </>
   );
 }

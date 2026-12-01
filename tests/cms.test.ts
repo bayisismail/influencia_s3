@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseVideoUrl } from "@/modules/content/video";
 import { isValidSlug, slugify } from "@/modules/content/slug";
 import { checkUpload, isSafeMediaPath, mediaUrl, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES } from "@/modules/content/media";
-import { safeHref, DEFAULT_SECTIONS, SECTION_TYPES } from "@/modules/content/sections";
+import { safeHref, DEFAULT_SECTIONS, isSectionType, SECTION_TYPES } from "@/modules/content/sections";
 import { articleSchema, brandingSchema, galleryItemSchema, navItemSchema, pageSchema, sectionSchema, socialSchema, testimonialSchema, videoSchema } from "@/modules/content/schemas";
 
 describe("video embedding", () => {
@@ -57,13 +57,19 @@ describe("links and sections", () => {
     for (const ok of ["/register", "https://example.com/x", "tel:+918589990060", "mailto:a@b.com"]) expect(safeHref(ok)).toBe(ok);
     for (const bad of ["javascript:alert(1)", "//evil.com", "http://insecure.com", "data:text/html,x", "/a b", ""]) expect(safeHref(bad)).toBeNull();
   });
-  it("defaults cover every built-in type, hero excluded, in order", () => {
+  it("defaults cover every built-in type and include the journey timeline", () => {
     const builtins = Object.entries(SECTION_TYPES).filter(([, v]) => !v.custom).map(([k]) => k);
-    expect(DEFAULT_SECTIONS.map((s) => s.type)).toEqual(builtins);
+    const defaultTypes = DEFAULT_SECTIONS.map((s) => s.type);
+    expect(defaultTypes.filter((type) => isSectionType(type) && !SECTION_TYPES[type].custom)).toEqual(builtins);
+    expect(DEFAULT_SECTIONS.find((s) => s.type === "journey")).toMatchObject({
+      status: "published",
+      content: { title: "The Influencia journey" },
+    });
   });
   it("section schema rejects unsafe CTA and unknown types", () => {
     const base = { type: "text", title: "T", status: "published" };
     expect(sectionSchema.safeParse(base).success).toBe(true);
+    expect(sectionSchema.safeParse({ type: "journey", title: "The Influencia journey", body: "1. **2024 — First gathering:** A milestone.", status: "draft" }).success).toBe(true);
     expect(sectionSchema.safeParse({ ...base, cta_href: "javascript:alert(1)" }).success).toBe(false);
     expect(sectionSchema.safeParse({ ...base, type: "script" }).success).toBe(false);
   });

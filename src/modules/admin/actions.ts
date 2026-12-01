@@ -255,16 +255,19 @@ export async function openProof(proofId: string): Promise<string | null> {
 }
 
 // ---------- settings ----------
-export async function saveEditionSettings(fd: FormData) {
-  const id = text(fd, "editionId"); const path = `/admin/settings/event?edition=${text(fd, "code")}`;
+export async function saveEditionSettings(id: string, code: string, fd: FormData) {
+  const path = `/admin/settings/event?edition=${encodeURIComponent(code)}`;
   await run(path, "Event settings saved.", async () => {
     const a = await requirePermission("events.manage");
     const p = editionSettingsSchema.safeParse(Object.fromEntries(fd));
     if (!p.success) throw new Error("invalid_input");
-    const { data: before } = await db().from("event_editions").select("*").eq("id", id).maybeSingle();
+    const { data: before, error: readError } = await db().from("event_editions").select("*").eq("id", id).eq("code", code).maybeSingle();
+    if (readError) throw new Error(readError.message);
+    if (!before) throw new Error("edition_not_found");
     const patch = { ...p.data, whatsapp_group_url: p.data.whatsapp_group_url || null, registration_deadline: istToIso(p.data.registration_deadline), starts_at: istToIso(p.data.starts_at) };
-    const { error } = await db().from("event_editions").update(patch).eq("id", id);
+    const { data: updated, error } = await db().from("event_editions").update(patch).eq("id", id).eq("code", code).select("id").maybeSingle();
     if (error) throw new Error(error.message);
+    if (!updated) throw new Error("edition_not_found");
     await audit(a.adminId, "edition.updated", "edition", id, before, patch);
   });
 }
@@ -293,10 +296,28 @@ export async function createAdminUser(fd: FormData) {
     const p = adminUserSchema.safeParse(Object.fromEntries(fd));
     if (!p.success) throw new Error("invalid_input");
     const { data, error } = await db().auth.admin.createUser({ email: p.data.email, password: p.data.password, email_confirm: true });
-    if (error || !data.user) throw new Error(error?.message ?? "create_failed");
+    if (error) {
+      const code = error.code?.toLowerCase();
+      const message = error.message.toLowerCase();
+      if (code === "email_exists" || code === "user_already_exists" || /already (registered|exists)/.test(message)) {
+        throw new Error("admin_email_exists");
+      }
+      if (code === "weak_password" || message.includes("password")) throw new Error("admin_password_rejected");
+      throw new Error("admin_auth_create_failed");
+    }
+    if (!data.user) throw new Error("admin_auth_create_failed");
     const { error: e2 } = await db().from("admin_users").insert({ auth_user_id: data.user.id, role_code: p.data.role, display_name: p.data.display_name });
-    if (e2) { await db().auth.admin.deleteUser(data.user.id); throw new Error(e2.message); }
-    await audit(a.adminId, "admin.created", "admin_user", data.user.id, null, { email: p.data.email, role: p.data.role });
+    if (e2) {
+      const { error: cleanupError } = await db().auth.admin.deleteUser(data.user.id);
+      if (cleanupError) throw new Error("admin_profile_cleanup_failed");
+      if (e2.code === "23505") throw new Error("admin_email_exists");
+      throw new Error("admin_profile_create_failed");
+    }
+    try {
+      await audit(a.adminId, "admin.created", "admin_user", data.user.id, null, { email: p.data.email, role: p.data.role });
+    } catch {
+      throw new Error("admin_created_audit_failed");
+    }
   });
 }
 export async function updateAdminUser(fd: FormData) {

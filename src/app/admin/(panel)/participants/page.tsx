@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { requirePageAccess } from "@/lib/auth";
 import { can } from "@/lib/rbac";
-import { changeRegistrationStatus, removeRegistrationFromList, restoreRegistrationToList } from "@/modules/admin/actions";
 import { latestPayment, listRegistrations, PAGE_SIZE, resolveEdition } from "@/modules/admin/queries";
 import { ALL_CATEGORIES } from "@/modules/registration/categories";
 import { TEMPLATE_LABELS, type TemplateKey } from "@/modules/notifications/templates";
@@ -55,8 +54,6 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
     return `?${params.toString()}`;
   };
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const back = `/admin/participants${qs({ page })}`;
-  const canReview = can(admin.role, "registrations.review");
   const canWrite = can(admin.role, "participants.write");
 
   return (
@@ -81,8 +78,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
         </>
       ) : null}
       <p className="mb-4 text-sm text-charcoal/70">
-        Status changes and list removal require a reason. Removing a participant hides the registration from the active list;
-        it does not delete payment or audit records, or cancel the seat. Use the registration detail page to review payment and approval.
+        Open a participant’s details to change registration status or manage active-list visibility. Removing from the active list does not delete payment or audit records, or cancel the seat.
       </p>
 
       <form className="mb-5 grid gap-3 sm:grid-cols-[1fr_11rem_13rem_11rem_auto]">
@@ -142,41 +138,12 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
                     </>
                   ) : <span className="text-xs text-charcoal/60">None recorded</span>}
                 </Td>
-                <Td className="min-w-64">
+                <Td>
                   {canWrite && (
                     <Link className="mb-2 inline-block text-crimson underline" href={`/admin/participants/${registration.id}`}>
                       Edit participant
                     </Link>
                   )}
-                  {canReview && (
-                    <form action={changeRegistrationStatus} className="mb-2 space-y-2">
-                      <input type="hidden" name="id" value={registration.id} />
-                      <input type="hidden" name="back" value={back} />
-                      <select name="status" required defaultValue="" aria-label={`Change status for ${registration.reference}`} className={field}>
-                        <option value="" disabled>Change status…</option>
-                        <option value="waitlisted">Waitlist</option>
-                        <option value="rejected">Reject</option>
-                        <option value="cancelled">Cancel</option>
-                      </select>
-                      <input name="note" minLength={3} maxLength={500} placeholder="Reason required for reject/cancel" aria-label={`Status change reason for ${registration.reference}`} className={field} />
-                      <button className={btnGhost}>Update status</button>
-                    </form>
-                  )}
-                  {canWrite && (registration.removed_at ? (
-                    <form action={restoreRegistrationToList} className="space-y-2">
-                      <input type="hidden" name="id" value={registration.id} />
-                      <input type="hidden" name="back" value={back} />
-                      <input name="note" required minLength={3} maxLength={500} placeholder="Reason for restoring" aria-label={`Restore reason for ${registration.reference}`} className={field} />
-                      <button className={btnGhost}>Restore to active list</button>
-                    </form>
-                  ) : (
-                    <form action={removeRegistrationFromList} className="space-y-2">
-                      <input type="hidden" name="id" value={registration.id} />
-                      <input type="hidden" name="back" value={back} />
-                      <input name="note" required minLength={3} maxLength={500} placeholder="Reason for removing" aria-label={`Removal reason for ${registration.reference}`} className={field} />
-                      <button className={btnGhost}>Remove from active list</button>
-                    </form>
-                  ))}
                 </Td>
               </tr>
             ))}
