@@ -32,7 +32,7 @@ export async function Hero() {
   return (
     <section className="relative isolate overflow-hidden bg-[image:var(--gradient-hero)] text-white">
       <CircleField className="absolute -left-40 -top-40 -z-10 w-[40rem] opacity-80 sm:w-[52rem]" />
-      <CircleField className="absolute -bottom-52 -right-40 -z-10 w-[36rem] opacity-70 sm:w-[48rem]" />
+      <CircleField className="absolute -bottom-52 -right-40 -z-10 w-[36rem] translate-y-3 opacity-70 sm:w-[48rem] lg:translate-y-0" />
       <span aria-hidden className="absolute right-[-2%] top-16 -z-10 select-none font-display text-[22vw] uppercase leading-none text-black/10">Edition3</span>
 
       <div className="mx-auto grid min-h-[100svh] max-w-[1400px] items-center gap-8 px-8 pb-16 pt-28 lg:grid-cols-2">
@@ -47,9 +47,8 @@ export async function Hero() {
             <p className="mt-1 max-w-md text-lg text-white/85">{edition.duration} Programming Workshop — {taglineTitle}{taglineDescription ? ":" : ""}</p>
             {taglineDescription && <p className="max-w-md text-lg italic text-white/85">{taglineDescription}</p>}
           </Reveal>
-          <Reveal delay={1.1} className="mt-6 flex flex-wrap items-center justify-start gap-x-8 gap-y-2 text-white/90">
+          <Reveal delay={1.1} className="mt-6 flex flex-col items-start justify-start gap-y-2 text-white/90">
             <span><strong className="font-display text-4xl text-white">19</strong> <span className="uppercase tracking-widest">Dec 2026 · {edition.weekday}</span></span>
-            <span aria-hidden className="hidden h-9 w-px bg-white/70 sm:block" />
             <span>{edition.venue}, Calicut</span>
           </Reveal>
           <Reveal delay={1.25} className="mt-6 flex justify-start"><Countdown targetIso={edition.startsAtIso} /></Reveal>
@@ -59,7 +58,7 @@ export async function Hero() {
           </Reveal>
         </div>
 
-        <ImageReveal delay={0.9} className={`relative mx-auto aspect-[4/5] w-full max-w-[min(90vw,68svh)] lg:absolute lg:right-0 lg:bottom-0 lg:mx-0 lg:max-w-[min(80svh,50vw)] ${photo ? "" : "hidden lg:block"}`}>
+        <ImageReveal delay={0.9} className={`relative top-3 mx-auto aspect-[4/5] w-full max-w-[min(90vw,68svh)] lg:absolute lg:top-auto lg:right-0 lg:bottom-0 lg:mx-0 lg:max-w-[min(80svh,50vw)] ${photo ? "" : "hidden lg:block"}`}>
           <div aria-hidden className="absolute inset-[8%] rounded-full bg-black/15 ring-1 ring-white/25" />
           {photo && circle ? (
             <div className="absolute inset-[8%] overflow-hidden rounded-full ring-2 ring-white/40">
