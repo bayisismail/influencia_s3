@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { requirePageAccess } from "@/lib/auth";
 import { can } from "@/lib/rbac";
 import { registrationDetail } from "@/modules/admin/queries";
-import { approveRegistration, changeRegistrationStatus, refundPayment, rejectPayment, reviewPayment, updateParticipant, verifyPayment } from "@/modules/admin/actions";
+import { approveRegistration, changeRegistrationStatus, deleteParticipantPermanently, refundPayment, rejectPayment, reviewPayment, updateParticipant, verifyPayment } from "@/modules/admin/actions";
 import { ProofButton } from "@/components/admin/ProofButton";
 import { Badge, btn, btnGhost, Card, field, Flash, money, PageTitle, when, type SP } from "@/components/admin/ui";
 import { CATEGORIES } from "@/modules/registration/schemas";
@@ -98,6 +98,25 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       <Card title="Registration history" className="mt-6">
         <ol className="space-y-1 text-sm">{history.map((h: { id: number; from_status: string | null; to_status: string; note: string | null; created_at: string }) => <li key={h.id}>{when(h.created_at)} — {h.from_status ? `${h.from_status.replace(/_/g, " ")} → ` : ""}<strong>{h.to_status.replace(/_/g, " ")}</strong>{h.note ? ` (${h.note})` : ""}</li>)}</ol>
       </Card>
+
+      {can(a.role, "participants.delete") && (
+        <Card title="Permanently delete participant" className="mt-6 border-red-300">
+          <p className="mb-4 text-sm text-red-800">
+            This permanently deletes the participant and all registrations, payments, attendance, certificates, proof files,
+            and linked audit history across every edition. A non-personal deletion record is retained. This cannot be undone.
+          </p>
+          <form action={deleteParticipantPermanently} className="grid gap-3 sm:max-w-xl">
+            <input type="hidden" name="participantId" value={p.id} />
+            <label className="text-sm">Type the participant’s email ({p.email}) to confirm
+              <input name="confirmationEmail" type="email" autoComplete="off" required className={`${field} mt-1`} />
+            </label>
+            <label className="text-sm">Type DELETE to confirm
+              <input name="confirmation" required pattern="DELETE" autoComplete="off" className={`${field} mt-1`} />
+            </label>
+            <div><button className="rounded-lg bg-red-800 px-4 py-2 font-semibold text-white hover:bg-red-900">Delete participant permanently</button></div>
+          </form>
+        </Card>
+      )}
     </>
   );
 }

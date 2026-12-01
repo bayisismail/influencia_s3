@@ -64,3 +64,68 @@ do $$ declare ev uuid; eid uuid; n int; begin
   if exists (select 1 from event_editions where id=eid) then raise exception 'FAIL unused edition remains'; end if;
   raise notice 'PASS unused draft edition deleted';
 end $$;
+
+-- Permanent participant deletion purges linked records, files, webhooks, and audit details.
+do $$ declare
+  pid uuid := gen_random_uuid();
+  rid uuid := gen_random_uuid();
+  pay uuid := gen_random_uuid();
+  cert uuid := gen_random_uuid();
+  actor uuid := gen_random_uuid();
+  ref text := 'ERASE-' || substr(gen_random_uuid()::text, 1, 8);
+  code text := 'CERT-ERASE-' || substr(gen_random_uuid()::text, 1, 8);
+  preview jsonb;
+begin
+  insert into participants (id,full_name,email,mobile)
+    values (pid,'Erasure Test','erase@example.test','9000000099');
+  insert into registrations (id,edition_id,participant_id,reference,category,consent_at)
+    select rid,id,pid,ref,'student',now() from event_editions where code='INF3';
+  insert into registration_history (registration_id,to_status,note) values (rid,'submitted','test data');
+  insert into attendance (registration_id,method) values (rid,'manual');
+  insert into certificates (id,registration_id,certificate_code,pdf_path) values (cert,rid,code,'certificates/erase-test.pdf');
+  insert into notifications (registration_id,channel,template_key) values (rid,'email','registration_ack');
+  insert into payments (id,registration_id,method_code,status,amount,currency,fee_snapshot,gateway_order_id,gateway_payment_id)
+    values (pay,rid,'venue','pending',100,'INR','{}','order_erase_test','pay_erase_test');
+  insert into payment_events (payment_id,event_type,to_status,amount,data)
+    values (pay,'created','pending',100,'{"email":"erase@example.test"}');
+  insert into payment_proofs (payment_id,storage_path,mime,size_bytes)
+    values (pay,rid::text || '/erase-test.pdf','application/pdf',42);
+  insert into refunds (payment_id,amount,reason,recorded_by) values (pay,1,'test',actor);
+  insert into payment_webhooks (provider,event_id,payload,signature_valid)
+    values ('razorpay','erase-event-test-' || substr(gen_random_uuid()::text,1,8),
+      '{"payload":{"payment":{"entity":{"id":"pay_erase_test","order_id":"order_erase_test"}}}}',true);
+  insert into audit_logs (action,entity_type,entity_id,before)
+    values
+      ('participant.updated','participant',pid::text,'{"email":"erase@example.test"}'),
+      ('attendance.checked_in','registration',ref,'{"name":"Erasure Test"}'),
+      ('payment.verified','payment',pay::text,'{"email":"erase@example.test"}');
+
+  preview := admin_delete_participant(pid,actor,'erase@example.test',true,null);
+  if jsonb_array_length(coalesce(preview->'paymentProofPaths','[]'::jsonb)) <> 1
+    or jsonb_array_length(coalesce(preview->'certificatePdfPaths','[]'::jsonb)) <> 1
+    or not exists (select 1 from participants where id=pid) then
+    raise exception 'FAIL participant deletion preview';
+  end if;
+
+  perform admin_delete_participant(pid,actor,'erase@example.test',false,preview);
+  if exists (select 1 from participants where id=pid)
+    or exists (select 1 from registrations where id=rid)
+    or exists (select 1 from registration_history where registration_id=rid)
+    or exists (select 1 from attendance where registration_id=rid)
+    or exists (select 1 from certificates where id=cert)
+    or exists (select 1 from notifications where registration_id=rid)
+    or exists (select 1 from payments where id=pay)
+    or exists (select 1 from payment_events where payment_id=pay)
+    or exists (select 1 from payment_proofs where payment_id=pay)
+    or exists (select 1 from refunds where payment_id=pay)
+    or exists (select 1 from payment_webhooks where event_id like 'erase-event-test-%')
+    or exists (select 1 from audit_logs where entity_id in (pid::text, rid::text, ref, pay::text) and action <> 'participant.permanently_deleted') then
+    raise exception 'FAIL linked participant data remains';
+  end if;
+  if not exists (
+    select 1 from audit_logs
+    where action='participant.permanently_deleted' and entity_id is null
+      and after->>'registrations_deleted'='1' and after->>'payments_deleted'='1'
+  ) then raise exception 'FAIL deletion audit record'; end if;
+  raise notice 'PASS permanent participant deletion';
+end $$;

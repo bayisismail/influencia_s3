@@ -11,7 +11,7 @@ import { getAdmin, requirePermission } from "@/lib/auth";
 import { supabasePaymentRepository as payRepo } from "@/modules/payments/repository";
 import { adminRecordRefund, adminRejectPayment, adminStartReview, adminVerifyPayment } from "@/modules/payments/service";
 import { normalizePhone } from "@/modules/registration/schemas";
-import { adminUserSchema, editionSettingsSchema, istToIso, participantEditSchema, paymentSettingsSchema, registrationAnswerEditSchema } from "./schemas";
+import { adminUserSchema, editionSettingsSchema, istToIso, participantDeletionSchema, participantEditSchema, paymentSettingsSchema, registrationAnswerEditSchema } from "./schemas";
 import { proofSignedUrl } from "./queries";
 
 const db = () => createAdminClient();
@@ -96,6 +96,52 @@ export async function removeRegistrationFromList(fd: FormData) {
 }
 export async function restoreRegistrationToList(fd: FormData) {
   await setRegistrationRemoved(fd, false);
+}
+export async function deleteParticipantPermanently(fd: FormData) {
+  await run("/admin/participants", "Participant and linked records permanently deleted.", async () => {
+    const a = await requirePermission("participants.delete");
+    const p = participantDeletionSchema.safeParse({
+      participantId: text(fd, "participantId"),
+      confirmationEmail: text(fd, "confirmationEmail"),
+      confirmation: text(fd, "confirmation"),
+    });
+    if (!p.success) throw new Error("invalid_input");
+
+    const args = {
+      p_participant: p.data.participantId,
+      p_actor: a.adminId,
+      p_confirmation_email: p.data.confirmationEmail,
+      p_dry_run: true,
+      p_expected_plan: null,
+    };
+    const { data: plan, error: planError } = await db().rpc("admin_delete_participant", args);
+    if (planError) {
+      if (planError.message.includes("admin_delete_participant")) throw new Error("participant_delete_migration_missing");
+      throw new Error(planError.message);
+    }
+    if (!plan || typeof plan !== "object") throw new Error("participant_delete_invalid_plan");
+    const paths = (value: unknown): string[] => {
+      if (!Array.isArray(value) || !value.every((path): path is string => typeof path === "string")) {
+        throw new Error("participant_delete_invalid_plan");
+      }
+      return value;
+    };
+    const bundle = plan as { paymentProofPaths?: unknown; certificatePdfPaths?: unknown };
+    const proofPaths = paths(bundle.paymentProofPaths);
+    const certificatePaths = paths(bundle.certificatePdfPaths);
+
+    if (proofPaths.length) {
+      const { error } = await db().storage.from("private-payment-proofs").remove(proofPaths);
+      if (error) throw new Error("participant_files_delete_failed");
+    }
+    if (certificatePaths.length) {
+      const { error } = await db().storage.from("public-media").remove(certificatePaths);
+      if (error) throw new Error("participant_files_delete_failed");
+    }
+
+    const { error: deleteError } = await db().rpc("admin_delete_participant", { ...args, p_dry_run: false, p_expected_plan: plan });
+    if (deleteError) throw new Error("participant_delete_database_failed_files_removed");
+  });
 }
 export async function updateParticipant(fd: FormData) {
   const regId = text(fd, "regId"); const pid = text(fd, "participantId"); const path = `/admin/participants/${regId}`;
