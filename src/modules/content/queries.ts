@@ -13,7 +13,7 @@ export async function getSections(): Promise<SectionRow[]> {
   return data as SectionRow[];
 }
 
-export interface VideoRow { id: string; source: "youtube" | "vimeo" | "upload"; url: string | null; storage_path: string | null; thumbnail_path: string | null; title: string; description: string | null; featured: boolean }
+export interface VideoRow { id: string; source: "youtube" | "vimeo" | "instagram" | "upload"; url: string | null; storage_path: string | null; thumbnail_path: string | null; title: string; description: string | null; featured: boolean }
 export async function getVideos(opts: { featuredOnly?: boolean; limit?: number } = {}): Promise<VideoRow[]> {
   "use cache"; cacheTag(CONTENT_TAG); cacheLife("minutes");
   let q = createPublicClient().from("media_videos").select("id,source,url,storage_path,thumbnail_path,title,description,featured").order("featured", { ascending: false }).order("sort_order");

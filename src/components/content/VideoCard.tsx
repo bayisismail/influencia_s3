@@ -4,7 +4,7 @@ import { useState } from "react";
 import { parseVideoUrl } from "@/modules/content/video";
 import { mediaUrl } from "@/modules/content/media";
 
-export interface VideoProps { title: string; description?: string | null; source: "youtube" | "vimeo" | "upload"; url: string | null; storagePath: string | null; thumbnailPath: string | null }
+export interface VideoProps { title: string; description?: string | null; source: "youtube" | "vimeo" | "instagram" | "upload"; url: string | null; storagePath: string | null; thumbnailPath: string | null }
 
 /** Nothing third-party loads until the visitor clicks play (privacy + performance). Never autoplays audio on load. */
 export function VideoCard({ v }: { v: VideoProps }) {

@@ -31,7 +31,7 @@ export const videoSchema = z.object({
 
 export const testimonialSchema = z.object({
   name: txt(120).pipe(z.string().min(2)), designation: txt(120), organization: txt(160), feedback: longTxt(2000),
-  video_url: z.string().optional().transform((v) => (v ?? "").trim()).refine((v) => v === "" || parseVideoUrl(v) !== null, "Enter a valid YouTube or Vimeo link"),
+  video_url: z.string().optional().transform((v) => (v ?? "").trim()).refine((v) => v === "" || parseVideoUrl(v) !== null, "Enter a valid YouTube, Vimeo, or Instagram video link"),
   photo_path: mediaPath, edition_code: txt(20), rating: z.preprocess((v) => (v === "" || v == null ? null : Number(v)), z.number().int().min(1).max(5).nullable()),
   featured: check, status,
 }).refine((v) => v.feedback.length > 0 || v.video_url.length > 0, { message: "Add written feedback or a video", path: ["feedback"] });
