@@ -108,9 +108,52 @@ export async function registrationDetail(id: string, withPayments: boolean) {
 export async function paymentQueue(editionId: string, status?: string) {
   let q = db().from("payments").select("id,status,amount,currency,method_code,transaction_ref,created_at,registrations!inner(id,reference,edition_id,participants(full_name))")
     .eq("registrations.edition_id", editionId).order("created_at", { ascending: false }).limit(300);
-  if (status) q = q.eq("status", status); else q = q.in("status", ["proof_submitted", "under_verification"]);
+  if (status) q = q.eq("status", status);
+  else q = q.or("status.in.(proof_submitted,under_verification),and(status.eq.pending,method_code.eq.venue)");
   const { data, error } = await q; if (error) throw error;
   return (data ?? []) as unknown as { id: string; status: string; amount: number; currency: string; method_code: string; transaction_ref: string | null; created_at: string; registrations: { id: string; reference: string; participants: { full_name: string } } }[];
+}
+
+export interface PaymentDetailRecord {
+  id: string;
+  status: string;
+  amount: number | string;
+  currency: string;
+  method_code: string;
+  transaction_ref: string | null;
+  rejection_reason: string | null;
+  fee_snapshot: Record<string, unknown>;
+  created_at: string;
+  payment_events: { id: string; event_type: string; to_status: string | null; created_at: string }[];
+  payment_proofs: { id: string; mime: string; uploaded_at: string }[];
+  refunds: { id: string; amount: number | string; reason: string; created_at: string }[];
+  registrations: {
+    id: string;
+    reference: string;
+    scholarship_amount: number | string;
+    scholarship_credit_amount: number | string;
+    participants: { full_name: string };
+  };
+}
+
+export async function paymentDetail(id: string): Promise<PaymentDetailRecord | null> {
+  const query = db().from("payments");
+  const selection = "id,status,amount,currency,method_code,transaction_ref,rejection_reason,fee_snapshot,created_at,payment_events(id,event_type,to_status,created_at),payment_proofs(id,mime,uploaded_at),refunds(id,amount,reason,created_at)";
+  const { data, error } = await query.select(`${selection},registrations!inner(id,reference,scholarship_amount,scholarship_credit_amount,participants!inner(full_name))`)
+    .eq("id", id).maybeSingle();
+  if (!error) return data as unknown as PaymentDetailRecord | null;
+  const missingCreditColumn = ["42703", "PGRST204"].includes(error.code) && error.message.includes("scholarship_credit_amount");
+  if (!missingCreditColumn) throw error;
+
+  const fallback = await db().from("payments")
+    .select(`${selection},registrations!inner(id,reference,scholarship_amount,participants!inner(full_name))`)
+    .eq("id", id).maybeSingle();
+  if (fallback.error) throw fallback.error;
+  if (!fallback.data) return null;
+  const row = fallback.data as unknown as Omit<PaymentDetailRecord, "registrations"> & {
+    registrations: Omit<PaymentDetailRecord["registrations"], "scholarship_credit_amount">
+  };
+  return { ...row, registrations: { ...row.registrations, scholarship_credit_amount: 0 } };
 }
 
 export async function paymentSettings(editionId: string) {

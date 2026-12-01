@@ -27,7 +27,7 @@ export const supabaseRegistrationRepository: RegistrationRepository = {
   async findForStatus(reference): Promise<StatusRecord | null> {
     const db = createAdminClient();
     const { data, error } = await db.from("registrations")
-      .select("id,edition_id,reference,status,scholarship_amount,payment_ready,participants(full_name,email,mobile,whatsapp,organization,designation,city),event_editions(title,starts_at,venue_name,venue_city,whatsapp_group_url),payments(status,created_at)")
+      .select("id,edition_id,reference,status,scholarship_amount,scholarship_credit_amount,participants(full_name,email,mobile,whatsapp,organization,designation,city),event_editions(title,starts_at,venue_name,venue_city,whatsapp_group_url),payments(status,created_at)")
       .eq("reference", reference).maybeSingle();
     if (error) throw error;
     if (!data) return null;
@@ -38,6 +38,6 @@ export const supabaseRegistrationRepository: RegistrationRepository = {
       organization: p.organization, designation: p.designation, city: p.city,
       editionTitle: e.title, eventDate: e.starts_at, venueName: e.venue_name, venueCity: e.venue_city,
       whatsappGroupUrl: e.whatsapp_group_url, paymentStatus: pays[0]?.status ?? null,
-      scholarshipAmount: Number(data.scholarship_amount ?? 0), paymentReady: Boolean(data.payment_ready) };
+      scholarshipAmount: Number(data.scholarship_amount ?? 0), scholarshipCreditDue: Number(data.scholarship_credit_amount ?? 0) };
   },
 };

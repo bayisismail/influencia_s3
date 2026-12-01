@@ -1,0 +1,92 @@
+import { notFound } from "next/navigation";
+import Link from "next/link";
+import { can } from "@/lib/rbac";
+import { requirePageAccess } from "@/lib/auth";
+import { paymentDetail } from "@/modules/admin/queries";
+import { refundPayment, rejectPayment, reviewPayment } from "@/modules/admin/actions";
+import { PaymentVerificationForm } from "@/components/admin/PaymentVerificationForm";
+import { ProofButton } from "@/components/admin/ProofButton";
+import { Badge, btnGhost, Card, field, Flash, money, PageTitle, when, type SP } from "@/components/admin/ui";
+import { paymentBaseDue } from "@/modules/payments/snapshot";
+import { adminCanReject, adminCanVerify } from "@/modules/payments/rules";
+
+export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SP }) {
+  const admin = await requirePageAccess("payments.read");
+  const { id } = await params;
+  const sp = await searchParams;
+  const payment = await paymentDetail(id);
+  if (!payment) notFound();
+
+  const registration = payment.registrations;
+  const scholarship = Number(registration.scholarship_amount ?? 0);
+  const creditDue = Number(registration.scholarship_credit_amount ?? 0);
+  const canVerify = can(admin.role, "payments.verify");
+  const canRefund = can(admin.role, "payments.refund");
+  const isVerified = ["verified", "partially_refunded"].includes(payment.status);
+  const back = `/admin/payments/${payment.id}`;
+
+  return (
+    <>
+      <PageTitle actions={<Link className={btnGhost} href="/admin/payments">Back to payments</Link>}>
+        Payment · {registration.reference}
+      </PageTitle>
+      <Flash ok={sp.ok} err={sp.err} />
+      <div className="grid gap-6 xl:grid-cols-2">
+        <Card title="Participant and payment">
+          <dl className="space-y-2 text-sm">
+            <div><dt className="inline text-charcoal/60">Participant: </dt><dd className="inline font-medium">{registration.participants.full_name}</dd></div>
+            <div><dt className="inline text-charcoal/60">Registration: </dt><dd className="inline">{registration.reference}</dd></div>
+            <div><dt className="inline text-charcoal/60">Payment status: </dt><dd className="inline"><Badge value={payment.status} /></dd></div>
+            <div><dt className="inline text-charcoal/60">Method: </dt><dd className="inline">{payment.method_code}</dd></div>
+            <div><dt className="inline text-charcoal/60">Payment amount: </dt><dd className="inline font-semibold">{money(Number(payment.amount), payment.currency)}</dd></div>
+            <div><dt className="inline text-charcoal/60">Transaction reference: </dt><dd className="inline select-all">{payment.transaction_ref ?? "—"}</dd></div>
+            {payment.rejection_reason && <div className="text-red-700">Rejection reason: {payment.rejection_reason}</div>}
+            <div><dt className="inline text-charcoal/60">Original total: </dt><dd className="inline">{money(paymentBaseDue(payment.fee_snapshot, Number(payment.amount)), payment.currency)}</dd></div>
+            {scholarship > 0 && <div><dt className="inline text-charcoal/60">Scholarship: </dt><dd className="inline">{money(scholarship, payment.currency)}</dd></div>}
+            {creditDue > 0 && <div className="text-crimson"><dt className="inline">Credit / refund due: </dt><dd className="inline font-semibold">{money(creditDue, payment.currency)}</dd></div>}
+            <div><dt className="inline text-charcoal/60">Created: </dt><dd className="inline">{when(payment.created_at)}</dd></div>
+          </dl>
+          {payment.fee_snapshot && <p className="mt-3 text-xs text-charcoal/60">Fee snapshot: {String(payment.fee_snapshot.final)} (settings v{String(payment.fee_snapshot.settings_version)})</p>}
+          {payment.payment_proofs.length > 0 && <div className="mt-4 flex flex-wrap gap-3">{payment.payment_proofs.map((proof, index) =>
+            <ProofButton key={proof.id} id={proof.id} label={`View proof ${index + 1} (${proof.mime.split("/")[1]})`} />)}</div>}
+        </Card>
+
+        <Card title="Review payment">
+          {canVerify && (adminCanVerify(payment.status, payment.method_code) || isVerified) ? (
+            <div className="space-y-4">
+              {payment.status === "proof_submitted" && <form action={reviewPayment}>
+                <input type="hidden" name="paymentId" value={payment.id} /><input type="hidden" name="back" value={back} />
+                <button className={btnGhost}>Start review</button>
+              </form>}
+              <PaymentVerificationForm paymentId={payment.id} back={back}
+                baseAmount={paymentBaseDue(payment.fee_snapshot, Number(payment.amount))}
+                paymentAmount={Number(payment.amount)} scholarshipAmount={scholarship}
+                currency={payment.currency} alreadyVerified={isVerified} />
+              {adminCanReject(payment.status) && <form action={rejectPayment} className="flex gap-2">
+                <input type="hidden" name="paymentId" value={payment.id} /><input type="hidden" name="back" value={back} />
+                <input name="reason" required minLength={3} placeholder="Rejection reason" className={field} /><button className={btnGhost}>Reject</button>
+              </form>}
+            </div>
+          ) : <p className="text-sm text-charcoal/60">{canVerify ? "This payment is not available for review in its current state." : "You have read-only access to this payment."}</p>}
+
+          {canRefund && ["verified", "partially_refunded"].includes(payment.status) && <form action={refundPayment} className="mt-5 flex flex-wrap gap-2 border-t border-charcoal/10 pt-4">
+            <input type="hidden" name="paymentId" value={payment.id} /><input type="hidden" name="back" value={back} />
+            <input name="amount" type="number" step="0.01" min="0.01" required placeholder="Refund amount" className={`${field} max-w-40`} />
+            <input name="reason" placeholder="Reason" className={`${field} max-w-xs`} /><button className={btnGhost}>Record refund</button>
+          </form>}
+        </Card>
+      </div>
+
+      <Card title="Transaction history" className="mt-6">
+        {payment.payment_events.length === 0 ? <p className="text-sm text-charcoal/60">No events recorded.</p> : (
+          <ol className="space-y-1 text-sm">{payment.payment_events.map((event) => (
+            <li key={event.id}>{when(event.created_at)} — {event.event_type.replace(/_/g, " ")}{event.to_status ? ` → ${event.to_status.replace(/_/g, " ")}` : ""}</li>
+          ))}</ol>
+        )}
+        {payment.refunds.length > 0 && <ul className="mt-4 border-t border-charcoal/10 pt-3 text-sm text-charcoal/70">
+          {payment.refunds.map((refund) => <li key={refund.id}>Refund {money(Number(refund.amount), payment.currency)} — {refund.reason} ({when(refund.created_at)})</li>)}
+        </ul>}
+      </Card>
+    </>
+  );
+}

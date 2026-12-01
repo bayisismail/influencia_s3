@@ -4,14 +4,17 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { MethodSetting, PaymentRepository, PaymentRow } from "./service";
 
 const BUCKET = "private-payment-proofs";
-const rpc = async (fn: string, args: Record<string, unknown>) => {
+const rpc = async (fn: string, args: Record<string, unknown>, missingMigration?: string) => {
   const { data, error } = await createAdminClient().rpc(fn, args);
-  if (error) throw new Error(error.message);
+  if (error) {
+    if (missingMigration && ["PGRST202", "42883", "42703", "PGRST204"].includes(error.code)) throw new Error(missingMigration);
+    throw new Error(error.message);
+  }
   return data;
 };
-type Row = { id: string; registration_id: string; status: string; amount: string | number; currency: string; method_code: string; gateway_order_id: string | null; rejection_reason: string | null; transaction_ref: string | null };
-const toRow = (r: Row): PaymentRow => ({ id: r.id, registrationId: r.registration_id, status: r.status, amount: Number(r.amount), currency: r.currency, method: r.method_code, gatewayOrderId: r.gateway_order_id, rejectionReason: r.rejection_reason, transactionRef: r.transaction_ref });
-const COLS = "id,registration_id,status,amount,currency,method_code,gateway_order_id,rejection_reason,transaction_ref";
+type Row = { id: string; registration_id: string; status: string; amount: string | number; currency: string; method_code: string; gateway_order_id: string | null; rejection_reason: string | null; transaction_ref: string | null; fee_snapshot?: Record<string, unknown> };
+const toRow = (r: Row): PaymentRow => ({ id: r.id, registrationId: r.registration_id, status: r.status, amount: Number(r.amount), currency: r.currency, method: r.method_code, gatewayOrderId: r.gateway_order_id, rejectionReason: r.rejection_reason, transactionRef: r.transaction_ref, feeSnapshot: r.fee_snapshot });
+const COLS = "id,registration_id,status,amount,currency,method_code,gateway_order_id,rejection_reason,transaction_ref,fee_snapshot";
 
 export const supabasePaymentRepository: PaymentRepository = {
   async listMethods(editionId): Promise<MethodSetting[]> {
@@ -56,7 +59,18 @@ export const supabasePaymentRepository: PaymentRepository = {
     throw new Error(error.message);
   },
   async startReview(id, actor) { await rpc("start_payment_review", { p_payment: id, p_actor: actor }); },
-  async verify(id, actor) { await rpc("verify_payment", { p_payment: id, p_actor: actor, p_txn_ref: null }); },
+  async verifyWithScholarship(id, actor, scholarshipAmount) {
+    const data = await rpc("verify_payment_with_scholarship", {
+      p_payment: id, p_actor: actor, p_scholarship_amount: scholarshipAmount,
+    }, "scholarship_payment_migration_missing");
+    if (typeof data !== "object" || data === null || Array.isArray(data)) throw new Error("invalid_scholarship_verification_result");
+    const result = data as Record<string, unknown>;
+    const applied = Number(result.scholarship_amount), creditDue = Number(result.credit_due);
+    if (!Number.isFinite(applied) || !Number.isFinite(creditDue) || typeof result.verified_now !== "boolean") {
+      throw new Error("invalid_scholarship_verification_result");
+    }
+    return { scholarshipAmount: applied, creditDue, verifiedNow: result.verified_now };
+  },
   async reject(id, actor, reason) { await rpc("reject_payment", { p_payment: id, p_actor: actor, p_reason: reason }); },
   async refund(id, actor, amount, reason) { await rpc("record_refund", { p_payment: id, p_amount: amount, p_reason: reason, p_actor: actor }); },
   async audit(e) {

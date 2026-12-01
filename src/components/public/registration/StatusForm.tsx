@@ -5,7 +5,7 @@ import { Field, inputCls } from "./Field";
 import { PaymentPanel } from "./PaymentPanel";
 
 const LABEL: Record<string, string> = {
-  submitted: "Waiting for approval", payment_pending: "Awaiting payment", proof_submitted: "Payment proof submitted",
+  submitted: "Ready for payment", payment_pending: "Awaiting payment", proof_submitted: "Payment proof submitted",
   under_verification: "Under verification", confirmed: "Confirmed", rejected: "Not approved",
   cancelled: "Cancelled", waitlisted: "Waitlisted",
 };

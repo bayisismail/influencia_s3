@@ -21,7 +21,7 @@ export interface StatusRecord {
   registrationId: string; editionId: string; reference: string; status: string; fullName: string; email: string; mobile: string; whatsapp: string | null;
   organization: string | null; designation: string | null; city: string | null;
   editionTitle: string; eventDate: string | null; venueName: string | null; venueCity: string | null;
-  whatsappGroupUrl: string | null; paymentStatus: string | null; scholarshipAmount: number; paymentReady: boolean;
+  whatsappGroupUrl: string | null; paymentStatus: string | null; scholarshipAmount: number; scholarshipCreditDue: number;
 }
 
 const KNOWN = new Set(["registration_closed", "deadline_passed", "duplicate_registration", "edition_not_found"]);

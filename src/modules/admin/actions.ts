@@ -25,6 +25,17 @@ const participantListBack = (value: string, fallback: string) => {
     return fallback;
   }
 };
+const paymentActionBack = (value: string, paymentId: string) => {
+  const fallback = `/admin/payments/${paymentId}`;
+  try {
+    const url = new URL(value, "https://admin.invalid");
+    const safePath = url.pathname === fallback || /^\/admin\/participants\/[0-9a-f-]{36}$/i.test(url.pathname);
+    if (url.origin !== "https://admin.invalid" || !safePath) return fallback;
+    return `${url.pathname}${url.search}`;
+  } catch {
+    return fallback;
+  }
+};
 
 // ---------- auth ----------
 export async function signIn(fd: FormData) {
@@ -82,34 +93,6 @@ export async function approveRegistration(fd: FormData) {
       scholarship_amount: scholarshipAmount,
     });
     if (data === "confirmed") await notify("registration_approved", id);
-  });
-}
-export async function saveRegistrationScholarship(fd: FormData) {
-  const id = text(fd, "id"); const path = `/admin/participants/${id}`;
-  await run(path, "Scholarship saved. The participant can now see the balance and pay.", async () => {
-    const a = await requirePermission("registrations.review");
-    let scholarshipAmount = 0;
-    if (text(fd, "scholarship") === "on") {
-      const parsedAmount = scholarshipAmountSchema.safeParse(text(fd, "scholarshipAmount"));
-      if (!parsedAmount.success) throw new Error("invalid_scholarship_amount");
-      scholarshipAmount = parsedAmount.data;
-    }
-    const { data: before, error: readError } = await db().from("registrations")
-      .select("scholarship_amount").eq("id", id).maybeSingle();
-    if (readError) {
-      if (readError.code === "42703" || readError.code === "PGRST204") throw new Error("scholarship_deduction_migration_missing");
-      throw new Error(readError.message);
-    }
-    if (!before) throw new Error("invalid_input");
-    const { error } = await db().rpc("set_registration_scholarship", {
-      p_registration: id,
-      p_scholarship_amount: scholarshipAmount,
-      p_actor: a.adminId,
-    });
-    if (error?.code === "PGRST202" || error?.code === "42883") throw new Error("scholarship_deduction_migration_missing");
-    if (error) throw new Error(error.message);
-    await audit(a.adminId, "registration.scholarship_updated", "registration", id,
-      { scholarship_amount: Number(before.scholarship_amount ?? 0) }, { scholarship_amount: scholarshipAmount, payment_ready: true });
   });
 }
 export async function changeRegistrationStatus(fd: FormData) {
@@ -232,22 +215,31 @@ export async function updateParticipant(fd: FormData) {
 // ---------- payments ----------
 const actor = (a: { adminId: string; role: import("@/lib/rbac").Role }) => ({ id: a.adminId, role: a.role });
 export async function reviewPayment(fd: FormData) {
-  const path = text(fd, "back"); const id = text(fd, "paymentId");
+  const id = text(fd, "paymentId"); const path = paymentActionBack(text(fd, "back"), id);
   await run(path, "Review started.", async () => { const a = await requirePermission("payments.verify"); await adminStartReview(actor(a), id, payRepo); });
 }
 export async function verifyPayment(fd: FormData) {
-  const path = text(fd, "back"); const id = text(fd, "paymentId");
-  await run(path, "Payment verified.", async () => { const a = await requirePermission("payments.verify"); await adminVerifyPayment(actor(a), id, payRepo); });
+  const id = text(fd, "paymentId"); const path = paymentActionBack(text(fd, "back"), id);
+  await run(path, "Payment review and scholarship saved.", async () => {
+    const a = await requirePermission("payments.verify");
+    let scholarshipAmount = 0;
+    if (text(fd, "scholarship") === "on") {
+      const parsedAmount = scholarshipAmountSchema.safeParse(text(fd, "scholarshipAmount"));
+      if (!parsedAmount.success) throw new Error("invalid_scholarship_amount");
+      scholarshipAmount = parsedAmount.data;
+    }
+    await adminVerifyPayment(actor(a), id, scholarshipAmount, payRepo);
+  });
 }
 export async function rejectPayment(fd: FormData) {
-  const path = text(fd, "back"); const id = text(fd, "paymentId");
+  const id = text(fd, "paymentId"); const path = paymentActionBack(text(fd, "back"), id);
   await run(path, "Payment rejected.", async () => {
     const a = await requirePermission("payments.verify"); await adminRejectPayment(actor(a), id, text(fd, "reason"), payRepo);
     const regId = await registrationIdForPayment(id); if (regId) await notify("payment_rejected", regId, { reason: text(fd, "reason") });
   });
 }
 export async function refundPayment(fd: FormData) {
-  const path = text(fd, "back"); const id = text(fd, "paymentId");
+  const id = text(fd, "paymentId"); const path = paymentActionBack(text(fd, "back"), id);
   await run(path, "Refund recorded.", async () => {
     const a = await requirePermission("payments.refund");
     const amount = Number(text(fd, "amount")); if (!(amount > 0)) throw new Error("invalid_amount");
