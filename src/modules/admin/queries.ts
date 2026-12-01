@@ -47,7 +47,38 @@ export async function listRegistrations(editionId: string | null, f: RegFilters,
   if (paged) { const p = Math.max(1, f.page ?? 1); q = q.range((p - 1) * PAGE_SIZE, p * PAGE_SIZE - 1); } else q = q.limit(10000);
   const { data, count, error } = await q;
   if (error) throw error;
-  return { rows: (data ?? []) as unknown as RegistrationRow[], total: count ?? 0 };
+  const registrations = (data ?? []) as unknown as Omit<RegistrationRow, "notifications">[];
+  if (!paged || registrations.length === 0) {
+    return { rows: registrations.map((registration) => ({ ...registration, notifications: [] })), total: count ?? 0 };
+  }
+
+  const { data: notifications, error: notificationError } = await db().from("notifications")
+    .select("id,registration_id,template_key,channel,status,created_at,sent_at")
+    .in("registration_id", registrations.map((registration) => registration.id))
+    .order("created_at", { ascending: false });
+  if (notificationError) throw notificationError;
+  const byRegistration = new Map<string, NotificationRecord[]>();
+  for (const notification of notifications ?? []) {
+    if (!notification.registration_id) continue;
+    const history = byRegistration.get(notification.registration_id) ?? [];
+    history.push(notification);
+    byRegistration.set(notification.registration_id, history);
+  }
+  const rows = registrations.map((registration) => ({
+    ...registration,
+    notifications: byRegistration.get(registration.id) ?? [],
+  }));
+  return { rows, total: count ?? 0 };
+}
+
+export interface NotificationRecord {
+  id: string;
+  registration_id?: string | null;
+  template_key: string;
+  channel: string;
+  status: string;
+  created_at: string;
+  sent_at: string | null;
 }
 
 export interface RegistrationRow {
@@ -55,6 +86,7 @@ export interface RegistrationRow {
   participants: { full_name: string; email: string; mobile: string; organization: string | null; city: string | null };
   payments: { status: string; amount: number | string; currency: string; created_at: string }[];
   event_editions: { code: string } | null;
+  notifications: NotificationRecord[];
 }
 export const latestPayment = (r: RegistrationRow) => [...(r.payments ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null;
 
@@ -62,13 +94,15 @@ export async function registrationDetail(id: string, withPayments: boolean) {
   const d = db();
   const { data: reg, error } = await d.from("registrations").select("*,participants(*),event_editions(code,title)").eq("id", id).maybeSingle();
   if (error) throw error; if (!reg) return null;
-  const [hist, att, pays] = await Promise.all([
+  const [hist, att, pays, notifications] = await Promise.all([
     d.from("registration_history").select("*").eq("registration_id", id).order("created_at"),
     d.from("attendance").select("*").eq("registration_id", id).maybeSingle(),
     withPayments ? d.from("payments").select("*,payment_events(*),payment_proofs(*),refunds(*)").eq("registration_id", id).order("created_at", { ascending: false })
       : d.from("payments").select("id,status,method_code,created_at").eq("registration_id", id).order("created_at", { ascending: false }),
+    d.from("notifications").select("id,template_key,channel,status,created_at,sent_at").eq("registration_id", id).order("created_at", { ascending: false }),
   ]);
-  return { reg, history: hist.data ?? [], attendance: att.data, payments: pays.data ?? [] };
+  if (notifications.error) throw notifications.error;
+  return { reg, history: hist.data ?? [], attendance: att.data, payments: pays.data ?? [], notifications: notifications.data ?? [] };
 }
 
 export async function paymentQueue(editionId: string, status?: string) {

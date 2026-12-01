@@ -4,6 +4,7 @@ import { can } from "@/lib/rbac";
 import { changeRegistrationStatus, removeRegistrationFromList, restoreRegistrationToList } from "@/modules/admin/actions";
 import { latestPayment, listRegistrations, PAGE_SIZE, resolveEdition } from "@/modules/admin/queries";
 import { ALL_CATEGORIES } from "@/modules/registration/categories";
+import { TEMPLATE_LABELS, type TemplateKey } from "@/modules/notifications/templates";
 import { Badge, btn, btnGhost, EditionSwitcher, field, Flash, PageTitle, Td, Th, type SP } from "@/components/admin/ui";
 
 const STATUSES = ["submitted", "payment_pending", "proof_submitted", "under_verification", "confirmed", "rejected", "cancelled", "waitlisted"];
@@ -96,7 +97,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
       <div className="overflow-x-auto rounded-2xl border border-charcoal/10 bg-white">
         <table className="w-full text-sm">
           <thead className="border-b border-charcoal/10">
-            <tr>{allEditionsView && <Th>Edition</Th>}<Th>Reference</Th><Th>Name</Th><Th>Contact</Th><Th>Category</Th><Th>Registration</Th><Th>Payment</Th><Th>Actions</Th></tr>
+            <tr>{allEditionsView && <Th>Edition</Th>}<Th>Reference</Th><Th>Name</Th><Th>Contact</Th><Th>Category</Th><Th>Registration</Th><Th>Payment</Th><Th>Notifications</Th><Th>Actions</Th></tr>
           </thead>
           <tbody className="divide-y divide-charcoal/5">
             {rows.map((registration) => (
@@ -121,6 +122,26 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
                   {registration.removed_at && <p className="mt-1 text-xs text-charcoal/60">Removed from active list</p>}
                 </Td>
                 <Td><Badge value={latestPayment(registration)?.status} /></Td>
+                <Td className="min-w-48">
+                  {registration.notifications.length > 0 ? (
+                    <>
+                      <p className="font-medium">
+                        {TEMPLATE_LABELS[registration.notifications[0].template_key as TemplateKey] ??
+                          registration.notifications[0].template_key.replace(/_/g, " ")}
+                      </p>
+                      <p className="text-xs text-charcoal/70">
+                        {registration.notifications[0].channel === "whatsapp_link" ? "WhatsApp link" : registration.notifications[0].channel}
+                        {" · "}
+                        <span className={registration.notifications[0].status === "sent" ? "text-emerald-800" : registration.notifications[0].status === "failed" ? "text-red-700" : "text-amber-800"}>
+                          {registration.notifications[0].status}
+                        </span>
+                      </p>
+                      <Link className="text-xs text-crimson underline" href={`/admin/participants/${registration.id}#notification-history`}>
+                        History ({registration.notifications.length})
+                      </Link>
+                    </>
+                  ) : <span className="text-xs text-charcoal/60">None recorded</span>}
+                </Td>
                 <Td className="min-w-64">
                   {canWrite && (
                     <Link className="mb-2 inline-block text-crimson underline" href={`/admin/participants/${registration.id}`}>
