@@ -157,7 +157,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                     {adminCanVerify(x.status, x.method_code) && <div className="flex flex-wrap gap-2">
                       {x.status === "proof_submitted" && <form action={reviewPayment}><input type="hidden" name="paymentId" value={x.id} /><input type="hidden" name="back" value={back} /><button className={btnGhost}>Start review</button></form>}
                     </div>}
-                    <PaymentVerificationForm paymentId={x.id} back={back} baseAmount={paymentBaseDue(x.fee_snapshot, Number(x.amount))} paymentAmount={Number(x.amount)}
+                    <PaymentVerificationForm paymentId={x.id} back={back} baseAmount={paymentBaseDue(x.fee_snapshot, Number(x.amount))}
                       scholarshipAmount={scholarshipAmount} currency={x.currency} alreadyVerified={["verified", "partially_refunded"].includes(x.status)} />
                   </div>
                   {adminCanReject(x.status) && <form action={rejectPayment} className="flex gap-2"><input type="hidden" name="paymentId" value={x.id} /><input type="hidden" name="back" value={back} /><input name="reason" required minLength={3} placeholder="Rejection reason" className={field} /><button className={btnGhost}>Reject</button></form>}

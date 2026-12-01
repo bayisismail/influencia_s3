@@ -134,6 +134,17 @@ describe("public payment flow", () => {
     expect(await choosePayment(creds, "upi", d)).toMatchObject({ ok: true });
     expect(p.calls).toEqual(["create:upi:1000"]);
   });
+  it("returns the original total alongside the post-scholarship balance", async () => {
+    const p = repo();
+    p.payments.set("p1", {
+      id: "p1", registrationId: "r1", status: "verified", amount: 7999, currency: "INR", method: "upi",
+      gatewayOrderId: null, rejectionReason: null, transactionRef: null, feeSnapshot: { base_due: 7999, net_due: 5999 },
+    });
+    const d = { ...deps(p), reg: { findForStatus: async () => ({ ...rec, scholarshipAmount: 2000 }) } };
+    expect(await getPaymentView(creds, d)).toMatchObject({
+      ok: true, view: { payment: { originalAmount: 7999, netAmountDue: 5999 }, scholarshipAmount: 2000 },
+    });
+  });
   it("rejects wrong credentials without touching payments", async () => {
     const p = repo(); const d: Deps = { ...deps(p), reg: { findForStatus: async () => rec } };
     expect(await choosePayment({ reference: "INF3-ABC234", contact: "other@x.com" }, "upi", d)).toEqual({ ok: false, error: "unauthorized" });
