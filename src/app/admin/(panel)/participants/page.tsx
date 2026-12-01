@@ -96,7 +96,11 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
             <tr>{allEditionsView && <Th>Edition</Th>}<Th>Reference</Th><Th>Name</Th><Th>Contact</Th><Th>Category</Th><Th>Registration</Th><Th>Payment</Th><Th>Notifications</Th><Th>Actions</Th></tr>
           </thead>
           <tbody className="divide-y divide-charcoal/5">
-            {rows.map((registration) => (
+            {rows.map((registration) => {
+              const whatsappOpened = registration.notifications.some(
+                (notification) => notification.channel === "whatsapp_link" && notification.status === "opened",
+              );
+              return (
               <tr key={registration.id} className="hover:bg-warm">
                 {allEditionsView && <Td>{registration.event_editions?.code ?? "—"}</Td>}
                 <Td>
@@ -135,6 +139,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
                       <Link className="text-xs text-crimson underline" href={`/admin/participants/${registration.id}#notification-history`}>
                         History ({registration.notifications.length})
                       </Link>
+                      {whatsappOpened && <span role="img" aria-label="WhatsApp link opened" title="WhatsApp link opened" className="ml-2 font-semibold text-emerald-700">✓</span>}
                     </>
                   ) : <span className="text-xs text-charcoal/60">None recorded</span>}
                 </Td>
@@ -146,7 +151,8 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
                   )}
                 </Td>
               </tr>
-            ))}
+              );
+            })}
             {rows.length === 0 && <tr><Td className="py-8 text-center text-charcoal/60">No registrations match.</Td></tr>}
           </tbody></table>
       </div>
