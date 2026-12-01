@@ -10,6 +10,7 @@ export const SECTION_TYPES = {
   gallery: { label: "Photo gallery", custom: false },
   blog: { label: "Blog & articles", custom: false },
   contact: { label: "Contact", custom: false },
+  journey: { label: "The Influencia journey", custom: true },
   text: { label: "Custom text block", custom: true },
   cta: { label: "Call-to-action banner", custom: true },
 } as const;
@@ -23,7 +24,8 @@ export interface SectionRow { id: string; type: string; sort_order: number; stat
 export const DEFAULT_SECTIONS: SectionRow[] = ([
   ["speaker", "Meet the speaker", "Dr. Rashid Gazzali"], ["about", "About Influencia", "A full-day programme to shape the year ahead."],
   ["prp", "The PRP Framework", "Three pillars. One year designed on purpose."], ["highlights", "Workshop highlights", "What the day covers"],
-  ["video", "Featured video", "Watch the promotional film"], ["editions", "Previous editions", "The Influencia journey"],
+  ["video", "Featured video", "Watch the promotional film"], ["editions", "Previous editions", "Previous editions"],
+  ["journey", "Our story", "The Influencia journey"],
   ["testimonials", "Testimonials", "In participants’ words"], ["gallery", "Photo gallery", "Moments from Influencia"],
   ["blog", "Blog & articles", "Ideas worth sharing"], ["contact", "Contact", "Questions? Talk to the team."],
 ] as const).map(([type, eyebrow, title], i) => ({ id: `default-${type}`, type, sort_order: (i + 1) * 10, status: "published" as const, content: { eyebrow, title } }));

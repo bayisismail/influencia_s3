@@ -15,8 +15,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
       <PageTitle>Event settings</PageTitle><Flash ok={sp.ok} err={sp.err} />
       <EditionSwitcher all={all} current={edition} base="/admin/settings/event" />
       <Card>
-        <form action={saveEditionSettings} className="grid gap-4 sm:grid-cols-2">
-          <input type="hidden" name="editionId" value={e.id} /><input type="hidden" name="code" value={e.code} />
+        <form key={e.id} action={saveEditionSettings.bind(null, e.id, e.code)} className="grid gap-4 sm:grid-cols-2">
           <L k="title" label="Title" v={e.title} /><L k="subtitle" label="Subtitle" v={e.subtitle} />
           <L k="starts_at" label="Starts (IST)" type="datetime-local" v={isoToIstInput(e.starts_at)} />
           <L k="registration_deadline" label="Registration deadline (IST)" type="datetime-local" v={isoToIstInput(e.registration_deadline)} />

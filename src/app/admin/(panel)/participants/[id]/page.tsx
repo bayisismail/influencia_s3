@@ -2,12 +2,11 @@ import { notFound } from "next/navigation";
 import { requirePageAccess } from "@/lib/auth";
 import { can } from "@/lib/rbac";
 import { registrationDetail } from "@/modules/admin/queries";
-import { approveRegistration, changeRegistrationStatus, deleteParticipantPermanently, refundPayment, rejectPayment, reviewPayment, updateParticipant } from "@/modules/admin/actions";
+import { approveRegistration, changeRegistrationStatus, deleteParticipantPermanently, refundPayment, rejectPayment, removeRegistrationFromList, restoreRegistrationToList, reviewPayment, updateParticipant } from "@/modules/admin/actions";
 import { ProofButton } from "@/components/admin/ProofButton";
 import { PaymentVerificationForm } from "@/components/admin/PaymentVerificationForm";
 import { Badge, btn, btnGhost, Card, field, Flash, money, PageTitle, when, type SP } from "@/components/admin/ui";
 import { ALL_CATEGORIES } from "@/modules/registration/categories";
-import { whatsappLink } from "@/modules/notifications/service";
 import { TEMPLATE_LABELS, type TemplateKey } from "@/modules/notifications/templates";
 import { resendNotification } from "@/modules/ops/actions";
 import { paymentBaseDue } from "@/modules/payments/snapshot";
@@ -47,7 +46,9 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const answers = customAnswers(reg.details_snapshot);
   const back = `/admin/participants/${id}`;
   const contactKeys: TemplateKey[] = reg.status === "confirmed" ? ["registration_approved", "event_reminder", "event_day", "post_event_thanks"] : ["registration_ack", "payment_ack"];
-  const wa = can(a.role, "participants.write") ? await Promise.all(contactKeys.map(async (k) => [k, await whatsappLink(k, id)] as const)) : [];
+  const wa = can(a.role, "participants.write")
+    ? contactKeys.map((k) => [k, `/admin/participants/${id}/whatsapp?key=${k}`] as const)
+    : [];
   const canReview = can(a.role, "registrations.review"), canVerify = can(a.role, "payments.verify"), canRefund = can(a.role, "payments.refund");
   const scholarshipAmount = Number(reg.scholarship_amount ?? 0);
   const scholarshipCreditDue = Number(reg.scholarship_credit_amount ?? 0);
@@ -84,6 +85,24 @@ export default async function Page({ params, searchParams }: { params: Promise<{
               <input name="note" maxLength={500} placeholder="Reason (required to reject or cancel)" className={field} />
               <button className={btnGhost}>Apply</button></form>
           </Card>)}
+
+      {can(a.role, "participants.write") && (
+        <Card title="Active-list visibility" className="mt-6">
+          <p className="mb-3 text-sm text-charcoal/70">
+            {reg.removed_at
+              ? "This registration is hidden from the active Participants list. Restoring it does not change its registration status."
+              : "Removing this registration hides it from the active Participants list. It does not delete payment or audit records, or cancel the seat."}
+          </p>
+          <form action={reg.removed_at ? restoreRegistrationToList : removeRegistrationFromList} className="flex flex-wrap items-end gap-3">
+            <input type="hidden" name="id" value={id} />
+            <input type="hidden" name="back" value={back} />
+            <label className="min-w-64 flex-1 text-sm">{reg.removed_at ? "Reason for restoring" : "Reason for removing"}
+              <input name="note" required minLength={3} maxLength={500} className={`${field} mt-1`} />
+            </label>
+            <button className={btnGhost}>{reg.removed_at ? "Restore to active list" : "Remove from active list"}</button>
+          </form>
+        </Card>
+      )}
       </div>
 
       {answers.length > 0 && (
@@ -134,7 +153,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
             </ol>
           )}
           <p className="mt-4 text-xs text-charcoal/60">
-            Email entries show send attempts and provider results. Opening a WhatsApp link is not recorded as a sent message because the app cannot confirm when you press Send in WhatsApp.
+            Email entries show send attempts and provider results. WhatsApp entries record when the click-to-chat link is opened; they do not confirm that a message was sent.
           </p>
         </Card>
       </section>

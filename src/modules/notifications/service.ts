@@ -54,6 +54,9 @@ export async function whatsappLink(key: TemplateKey, registrationId: string, ext
   return waLink(number, r.text);
 }
 
-export async function logWhatsAppOpened(registrationId: string, key: TemplateKey) {
-  await db().from("notifications").insert({ registration_id: registrationId, channel: "whatsapp_link", template_key: key, status: "sent", sent_at: new Date().toISOString() });
+export async function logWhatsAppOpened(registrationId: string, key: TemplateKey): Promise<{ ok: boolean }> {
+  const { error } = await db().from("notifications").insert({
+    registration_id: registrationId, channel: "whatsapp_link", template_key: key, status: "opened",
+  });
+  return { ok: !error };
 }

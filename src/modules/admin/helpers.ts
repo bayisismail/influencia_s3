@@ -43,6 +43,12 @@ export const errMsg = (e: unknown) => {
     participant_delete_invalid_plan: "The deletion preview was invalid. No participant records were deleted.",
     participant_files_delete_failed: "Some linked files could not be removed. Participant records are still intact; ask the Supabase project owner to check Storage before retrying.",
     participant_delete_database_failed_files_removed: "The participant records were not deleted after linked files were removed. Contact the Supabase project owner before retrying.",
+    admin_email_exists: "This email already has a Supabase account. Use a new email address; this form creates new accounts only.",
+    admin_password_rejected: "Supabase rejected the temporary password. Choose a stronger password that meets the project's password policy.",
+    admin_auth_create_failed: "Supabase could not create the sign-in account. Check that the email is unused and try again; if it persists, ask the project owner to check Supabase Auth.",
+    admin_profile_create_failed: "The sign-in account was not added as an administrator. No account was left behind; try again or ask the project owner to check the database.",
+    admin_profile_cleanup_failed: "The administrator profile could not be created and the sign-in account could not be removed. Ask the project owner to check this email before retrying.",
+    admin_created_audit_failed: "The administrator account was created, but its audit record failed. Check the Administrators list before retrying.",
   };
   return Object.entries(known).find(([k]) => m.includes(k))?.[1] ?? "Something went wrong. Please try again.";
 };

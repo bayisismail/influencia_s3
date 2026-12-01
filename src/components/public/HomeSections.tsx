@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { Section } from "./Section";
+import { EmptyState, Section } from "./Section";
 import { SpeakerPortrait } from "./SpeakerPortrait";
 import { PrpFramework } from "./PrpFramework";
 import { ButtonLink } from "./Button";
@@ -39,6 +39,10 @@ export function HomeSection({ s }: { s: SectionRow }) {
           <span className="font-display text-3xl text-crimson">{String(i + 1).padStart(2, "0")}</span><h3 className="mt-3 font-serif text-xl">{h.title}</h3><p className="mt-2 text-charcoal/75">{h.body}</p></article></Reveal>))}</div></Section>;
     case "video": return <Section {...common}><Suspense fallback={<Skeleton />}><VideoBlock /></Suspense><p className="mt-6"><Link href="/videos" className="font-semibold text-crimson underline underline-offset-4">All videos</Link></p></Section>;
     case "editions": return <Section {...common} tone="white"><Suspense fallback={<Skeleton />}><EditionsTimeline /></Suspense></Section>;
+    case "journey":
+      return <Section {...common} tone="white">{c.body?.trim()
+        ? <Reveal><Markdown className="max-w-3xl border-l-2 border-crimson/30 pl-6 [&_ol]:space-y-6 [&_ol]:pl-5 [&_ol>li]:ml-0 [&_ol>li]:pl-2 [&_ol>li::marker]:font-display [&_ol>li::marker]:text-xl [&_ol>li::marker]:text-crimson [&_img]:mt-3 [&_img]:rounded-xl">{c.body}</Markdown></Reveal>
+        : <EmptyState>Timeline milestones will appear here once they’re added.</EmptyState>}</Section>;
     case "testimonials": return <Section {...common}><Suspense fallback={<Skeleton />}><TestimonialBlock /></Suspense></Section>;
     case "gallery": return <Section {...common} tone="white"><Suspense fallback={<Skeleton />}><GalleryBlock limit={8} /></Suspense><p className="mt-6"><Link href="/gallery" className="font-semibold text-crimson underline underline-offset-4">Full gallery</Link></p></Section>;
     case "blog": return <Section {...common}><Suspense fallback={<Skeleton />}><BlogBlock /></Suspense><p className="mt-6"><Link href="/blog" className="font-semibold text-crimson underline underline-offset-4">All articles</Link></p></Section>;
