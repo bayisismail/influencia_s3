@@ -73,6 +73,7 @@ export async function approveRegistration(fd: FormData) {
       p_scholarship_amount: scholarshipAmount,
     });
     if (error?.code === "PGRST202" || error?.code === "42883") throw new Error("scholarship_approval_migration_missing");
+    if (error?.message.includes("payment_not_approved")) throw new Error("payment_not_approved_to_confirm");
     if (error) throw new Error(error.message);
     const action = override && !verified ? "registration.approved_override"
       : coveredByScholarship && !verified ? "registration.approved_scholarship" : "registration.approved";
@@ -85,7 +86,7 @@ export async function approveRegistration(fd: FormData) {
 }
 export async function saveRegistrationScholarship(fd: FormData) {
   const id = text(fd, "id"); const path = `/admin/participants/${id}`;
-  await run(path, "Scholarship saved and applied to the payment amount.", async () => {
+  await run(path, "Scholarship saved. The participant can now see the balance and pay.", async () => {
     const a = await requirePermission("registrations.review");
     let scholarshipAmount = 0;
     if (text(fd, "scholarship") === "on") {
@@ -108,7 +109,7 @@ export async function saveRegistrationScholarship(fd: FormData) {
     if (error?.code === "PGRST202" || error?.code === "42883") throw new Error("scholarship_deduction_migration_missing");
     if (error) throw new Error(error.message);
     await audit(a.adminId, "registration.scholarship_updated", "registration", id,
-      { scholarship_amount: Number(before.scholarship_amount ?? 0) }, { scholarship_amount: scholarshipAmount });
+      { scholarship_amount: Number(before.scholarship_amount ?? 0) }, { scholarship_amount: scholarshipAmount, payment_ready: true });
   });
 }
 export async function changeRegistrationStatus(fd: FormData) {

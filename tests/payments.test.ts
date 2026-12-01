@@ -11,7 +11,8 @@ import {
 import type { StatusRecord } from "@/modules/registration/service";
 
 const rec: StatusRecord = { registrationId: "r1", editionId: "e1", reference: "INF3-ABC234", status: "payment_pending", fullName: "T P",
-  email: "t@example.com", mobile: "+919876543210", whatsapp: null, editionTitle: "E3", whatsappGroupUrl: null, paymentStatus: null, scholarshipAmount: 0 };
+  email: "t@example.com", mobile: "+919876543210", whatsapp: null, organization: null, designation: null, city: null,
+  editionTitle: "E3", eventDate: null, venueName: null, venueCity: null, whatsappGroupUrl: null, paymentStatus: null, scholarshipAmount: 0, paymentReady: true };
 const creds = { reference: "INF3-ABC234", contact: "t@example.com" };
 const upi: MethodSetting = { code: "upi", label: "UPI", provider: "manual", feeAmount: 1000, currency: "INR", discounts: [], deadline: null, version: 1,
   config: { upi_id: "x@upi", instructions: "Pay", secret_internal_note: "DO NOT LEAK" } };
@@ -113,6 +114,14 @@ describe("public payment flow", () => {
   it("works with no payment methods enabled", async () => {
     const r = await getPaymentView(creds, deps(repo([])));
     expect(r).toMatchObject({ ok: true, view: { methods: [] } });
+  });
+  it("shows participant details and holds payment options until admin approval", async () => {
+    const pending = { ...rec, paymentReady: false };
+    const d = { ...deps(repo()), reg: { findForStatus: async () => pending } };
+    expect(await getPaymentView(creds, d)).toMatchObject({
+      ok: true, view: { paymentReady: false, participant: { fullName: "T P", email: "t@example.com" }, methods: [] },
+    });
+    expect(await choosePayment(creds, "upi", d)).toMatchObject({ ok: false, error: "approval_pending" });
   });
   it("rejects wrong credentials without touching payments", async () => {
     const p = repo(); const d: Deps = { ...deps(p), reg: { findForStatus: async () => rec } };

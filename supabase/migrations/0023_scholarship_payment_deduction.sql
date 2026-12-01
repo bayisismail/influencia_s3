@@ -1,3 +1,10 @@
+alter table public.registrations
+  add column payment_ready boolean not null default false;
+
+update public.registrations r set payment_ready = true
+where r.status in ('payment_pending', 'proof_submitted', 'under_verification', 'confirmed')
+   or exists (select 1 from public.payments p where p.registration_id = r.id);
+
 create or replace function public.confirm_registration(
   p_registration uuid,
   p_actor uuid,
@@ -19,6 +26,9 @@ begin
   if not found then raise exception 'registration_not_found' using errcode = 'P0001'; end if;
   if p_scholarship_amount <> reg.scholarship_amount then
     raise exception 'scholarship_changed' using errcode = 'P0001';
+  end if;
+  if not reg.payment_ready then
+    raise exception 'payment_not_approved' using errcode = 'P0001';
   end if;
   if reg.status = 'confirmed' then return 'confirmed'; end if;
   if reg.status in ('rejected','cancelled') then
@@ -59,7 +69,6 @@ begin
   if reg.status in ('confirmed', 'rejected', 'cancelled') then
     raise exception 'scholarship_payment_started' using errcode = 'P0001';
   end if;
-  if reg.scholarship_amount = p_scholarship_amount then return; end if;
   if exists (
     select 1 from payments
     where registration_id = reg.id and status not in ('failed', 'rejected')
@@ -68,7 +77,7 @@ begin
   end if;
 
   perform set_config('app.actor', coalesce(p_actor::text, ''), true);
-  update registrations set scholarship_amount = p_scholarship_amount where id = reg.id;
+  update registrations set scholarship_amount = p_scholarship_amount, payment_ready = true where id = reg.id;
 end $$;
 
 drop function public.create_payment(uuid, text, numeric, jsonb);
@@ -87,6 +96,7 @@ begin
   select * into reg from registrations where id = p_registration for update;
   if not found then raise exception 'registration_not_found' using errcode='P0001'; end if;
   if reg.status in ('confirmed','rejected','cancelled') then raise exception 'invalid_state' using errcode='P0001'; end if;
+  if not reg.payment_ready then raise exception 'payment_not_approved' using errcode='P0001'; end if;
   if p_scholarship_amount is null or p_scholarship_amount <> reg.scholarship_amount then
     raise exception 'scholarship_changed' using errcode='P0001';
   end if;

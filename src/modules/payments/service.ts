@@ -46,8 +46,8 @@ export function publicConfig(code: string, config: Record<string, unknown>) {
 }
 
 export interface PublicMethod { code: string; label: string; amount: number; baseFee: number; discountLabel: string | null; scholarshipAmount: number; currency: string; config: Record<string, string> }
-export interface PaymentView { payment: Pick<PaymentRow, "id" | "status" | "amount" | "currency" | "method" | "rejectionReason"> | null; methods: PublicMethod[]; registrationStatus: string }
-export type PayError = "unauthorized" | "no_methods" | "method_unavailable" | "invalid_payment" | "invalid_input" | "payment_in_progress" | "fee_changed" | "unavailable";
+export interface PaymentView { payment: Pick<PaymentRow, "id" | "status" | "amount" | "currency" | "method" | "rejectionReason"> | null; methods: PublicMethod[]; registrationStatus: string; paymentReady: boolean; participant: { fullName: string; email: string; mobile: string; organization: string | null; designation: string | null; city: string | null } }
+export type PayError = "unauthorized" | "no_methods" | "method_unavailable" | "invalid_payment" | "invalid_input" | "payment_in_progress" | "fee_changed" | "approval_pending" | "unavailable";
 export type PayResult<T> = ({ ok: true } & T) | { ok: false; error: PayError; detail?: string };
 
 async function auth(creds: Record<string, unknown>, d: Deps): Promise<StatusRecord | null> {
@@ -58,20 +58,22 @@ export async function getPaymentView(creds: Record<string, unknown>, d: Deps): P
   const r = await auth(creds, d); if (!r) return { ok: false, error: "unauthorized" };
   const [settings, payment] = await Promise.all([d.pay.listMethods(r.editionId), d.pay.getLivePayment(r.registrationId)]);
   const now = d.now ?? new Date();
-  const methods: PublicMethod[] = settings
+  const methods: PublicMethod[] = (r.paymentReady ? settings : [])
     .filter((m) => (m.provider === "razorpay" ? d.razorpay !== null : true))
     .filter((m) => !m.deadline || now <= new Date(m.deadline))
     .map((m) => { const f = computeFee(m.feeAmount, m.discounts, m.currency, now);
       const scholarship = applyScholarship(f.final, r.scholarshipAmount);
       return { code: m.code, label: m.label, amount: scholarship.final, baseFee: f.baseFee, discountLabel: f.discountApplied?.label ?? null,
         scholarshipAmount: scholarship.applied, currency: m.currency, config: publicConfig(m.code, m.config) }; });
-  return { ok: true, view: { registrationStatus: r.status, methods,
+  return { ok: true, view: { registrationStatus: r.status, paymentReady: r.paymentReady,
+    participant: { fullName: r.fullName, email: r.email, mobile: r.mobile, organization: r.organization, designation: r.designation, city: r.city }, methods,
     payment: payment ? { id: payment.id, status: payment.status, amount: payment.amount, currency: payment.currency, method: payment.method, rejectionReason: payment.rejectionReason } : null } };
 }
 
 export async function choosePayment(creds: Record<string, unknown>, method: string, d: Deps): Promise<PayResult<{ paymentId: string }>> {
   const r = await auth(creds, d); if (!r) return { ok: false, error: "unauthorized" };
   if (["confirmed", "rejected", "cancelled"].includes(r.status)) return { ok: false, error: "invalid_payment" };
+  if (!r.paymentReady) return { ok: false, error: "approval_pending" };
   const settings = (await d.pay.listMethods(r.editionId)).find((m) => m.code === method);
   if (!settings || (settings.provider === "razorpay" && !d.razorpay)) return { ok: false, error: "method_unavailable" };
   const now = d.now ?? new Date();

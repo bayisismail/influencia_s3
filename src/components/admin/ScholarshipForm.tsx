@@ -63,9 +63,9 @@ export function ScholarshipForm({
         }) : <p>No active payment options are configured, so the balance cannot be calculated.</p>}
       </div>
       <p className="text-xs text-charcoal/60">
-        {locked ? "Payment has started; the scholarship amount can no longer be changed." : "The participant’s payment page updates automatically. Save this before they select a payment method."}
+        {locked ? "Payment has started; the scholarship amount can no longer be changed." : "Saving approves this participant to pay. Their payment page then shows the balance and payment options."}
       </p>
-      <button className={`${btnGhost} disabled:opacity-50`} disabled={locked}>Save scholarship</button>
+      <button className={`${btnGhost} disabled:opacity-50`} disabled={locked}>Save scholarship &amp; open payment</button>
     </form>
   );
 }

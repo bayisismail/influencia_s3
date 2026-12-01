@@ -34,6 +34,8 @@ export const errMsg = (e: unknown) => {
     scholarship_deduction_migration_missing: "Scholarship payment deductions are not configured in the database. Ask the Supabase project owner to apply migrations 0022_registration_scholarships.sql and 0023_scholarship_payment_deduction.sql, then retry.",
     scholarship_payment_started: "A scholarship can only be changed before payment is started.",
     scholarship_changed: "The scholarship amount changed. Refresh the participant page and try again.",
+    payment_not_approved: "The admin has not opened payment for this registration yet.",
+    payment_not_approved_to_confirm: "Save the scholarship and open payment before approving this registration.",
     participant_confirmation_mismatch: "The confirmation email does not match this participant.",
     participant_not_found: "This participant no longer exists.",
     participant_delete_migration_missing: "Permanent participant deletion is not configured in the database. Ask the Supabase project owner to apply migration 0021_permanent_participant_deletion.sql, then retry.",
