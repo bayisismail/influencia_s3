@@ -47,9 +47,8 @@ export async function Hero() {
             <p className="mt-1 max-w-md text-lg text-white/85">{edition.duration} Programming Workshop — {taglineTitle}{taglineDescription ? ":" : ""}</p>
             {taglineDescription && <p className="max-w-md text-lg italic text-white/85">{taglineDescription}</p>}
           </Reveal>
-          <Reveal delay={1.1} className="mt-6 flex flex-wrap items-center justify-start gap-x-8 gap-y-2 text-white/90">
+          <Reveal delay={1.1} className="mt-6 flex flex-col items-start justify-start gap-y-2 text-white/90">
             <span><strong className="font-display text-4xl text-white">19</strong> <span className="uppercase tracking-widest">Dec 2026 · {edition.weekday}</span></span>
-            <span aria-hidden className="hidden h-9 w-px bg-white/70 sm:block" />
             <span>{edition.venue}, Calicut</span>
           </Reveal>
           <Reveal delay={1.25} className="mt-6 flex justify-start"><Countdown targetIso={edition.startsAtIso} /></Reveal>
