@@ -15,8 +15,15 @@ describe("video embedding", () => {
     expect(parseVideoUrl("https://vimeo.com/123456789")).toMatchObject({ source: "vimeo", id: "123456789" });
     expect(parseVideoUrl("https://player.vimeo.com/video/123456789")?.embedUrl).toContain("player.vimeo.com/video/123456789");
   });
+  it("parses Instagram Reels and posts into embeds", () => {
+    expect(parseVideoUrl("https://www.instagram.com/reel/C7xAbCdEfGh/?igsh=abc")).toMatchObject({
+      source: "instagram", id: "C7xAbCdEfGh", embedUrl: "https://www.instagram.com/reel/C7xAbCdEfGh/embed/",
+      watchUrl: "https://www.instagram.com/reel/C7xAbCdEfGh/",
+    });
+    expect(parseVideoUrl("https://instagram.com/p/C7xAbCdEfGh/")?.source).toBe("instagram");
+  });
   it("rejects other hosts, lookalikes, bad ids and non-http schemes", () => {
-    for (const u of ["https://evil.com/watch?v=dQw4w9WgXcQ", "https://youtube.com.evil.com/watch?v=dQw4w9WgXcQ", "https://youtube.com/watch?v=short", "javascript:alert(1)", "not a url", "https://vimeo.com/abc", "ftp://youtu.be/dQw4w9WgXcQ"])
+    for (const u of ["https://evil.com/watch?v=dQw4w9WgXcQ", "https://youtube.com.evil.com/watch?v=dQw4w9WgXcQ", "https://instagram.com.evil.com/reel/C7xAbCdEfGh/", "https://youtube.com/watch?v=short", "javascript:alert(1)", "not a url", "https://vimeo.com/abc", "ftp://youtu.be/dQw4w9WgXcQ"])
       expect(parseVideoUrl(u)).toBeNull();
   });
 });
@@ -63,9 +70,10 @@ describe("links and sections", () => {
 });
 
 describe("content schemas", () => {
-  it("video: link requires a valid YouTube/Vimeo URL; upload requires a stored file", () => {
+  it("video: link accepts supported video hosts; upload requires a stored file", () => {
     const b = { title: "Promo", source: "link", status: "published" };
     expect(videoSchema.safeParse({ ...b, url: "https://youtu.be/dQw4w9WgXcQ" }).success).toBe(true);
+    expect(videoSchema.safeParse({ ...b, url: "https://www.instagram.com/reel/C7xAbCdEfGh/" }).success).toBe(true);
     expect(videoSchema.safeParse({ ...b, url: "https://evil.com/x" }).success).toBe(false);
     expect(videoSchema.safeParse({ ...b, source: "upload" }).success).toBe(false);
     expect(videoSchema.safeParse({ ...b, source: "upload", storage_path: "videos/3f2a9c1e-5b7d-4e8a-9c3f-1a2b3c4d5e6f.mp4" }).success).toBe(true);

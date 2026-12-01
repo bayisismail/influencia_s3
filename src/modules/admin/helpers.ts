@@ -23,7 +23,7 @@ export const errMsg = (e: unknown) => {
   const known: Record<string, string> = {
     capacity_reached: "Capacity reached — enable the waiting list or raise capacity.", invalid_state: "That isn’t allowed in the current state.",
     reason_required: "A reason is required.", invalid_amount: "Invalid amount.", payment_not_verified: "No verified payment — verify the payment first (super admin may override).",
-    invalid_input: "Please check the form: some values are missing or invalid.", slug_taken: "That URL slug is already used.", invalid_video_url: "Enter a valid YouTube or Vimeo link.",
+    invalid_input: "Please check the form: some values are missing or invalid.", slug_taken: "That URL slug is already used.", invalid_video_url: "Enter a valid YouTube, Vimeo, or Instagram video link.",
     invalid_media: "That file isn’t allowed (type or size).", duplicate_key: "That already exists.",
     already_checked_in: "Already checked in.", email_not_configured: "Email isn’t configured yet — set EMAIL_PROVIDER_API_KEY and EMAIL_FROM on the server.", not_eligible: "Not eligible under the attendance rule.",
     edition_not_found: "That edition no longer exists.", edition_confirmation_mismatch: "Type the edition code exactly to confirm deletion.",

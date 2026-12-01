@@ -13,8 +13,8 @@ function VideoForm({ v }: { v?: V }) {
       <label className="text-sm">Title<input name="title" required defaultValue={v?.title} className={`${field} mt-1`} /></label>
       <label className="text-sm">Category<input name="category" defaultValue={v?.media_categories?.name ?? ""} className={`${field} mt-1`} /></label>
       <label className="text-sm sm:col-span-2">Description<textarea name="description" rows={2} defaultValue={v?.description ?? ""} className={`${field} mt-1`} /></label>
-      <label className="text-sm">Source<select name="source" defaultValue={v?.source === "upload" ? "upload" : "link"} className={`${field} mt-1`}><option value="link">YouTube / Vimeo link</option><option value="upload">Uploaded video file</option></select></label>
-      <label className="text-sm">Video link<input name="url" defaultValue={v?.url ?? ""} placeholder="https://www.youtube.com/watch?v=…" className={`${field} mt-1`} /></label>
+      <label className="text-sm">Source<select name="source" defaultValue={v?.source === "upload" ? "upload" : "link"} className={`${field} mt-1`}><option value="link">YouTube / Vimeo / Instagram link</option><option value="upload">Uploaded video file</option></select></label>
+      <label className="text-sm">Video link<input name="url" defaultValue={v?.url ?? ""} placeholder="https://www.instagram.com/reel/…" className={`${field} mt-1`} /></label>
       <UploadField name="storage_path" kind="video" folder="videos" label="Video file (MP4/WebM, up to 50 MB) — only if source is upload" initial={v?.storage_path} />
       <UploadField name="thumbnail_path" folder="thumbnails" label="Custom thumbnail (optional)" initial={v?.thumbnail_path} />
       <label className="text-sm">Display order<input name="sort_order" type="number" defaultValue={v?.sort_order ?? 0} className={`${field} mt-1`} /></label>

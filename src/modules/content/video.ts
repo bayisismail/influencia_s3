@@ -1,9 +1,9 @@
-export type VideoSource = "youtube" | "vimeo";
+export type VideoSource = "youtube" | "vimeo" | "instagram";
 export interface ParsedVideo { source: VideoSource; id: string; embedUrl: string; thumbnail: string | null; watchUrl: string }
 
 const YT_ID = /^[A-Za-z0-9_-]{11}$/;
 
-/** Accepts only YouTube and Vimeo URLs; returns a privacy-friendly embed URL. Anything else -> null. */
+/** Accepts supported video URLs and returns a canonical watch and embed URL. */
 export function parseVideoUrl(raw: string): ParsedVideo | null {
   let u: URL;
   try { u = new URL(raw.trim()); } catch { return null; }
@@ -19,6 +19,10 @@ export function parseVideoUrl(raw: string): ParsedVideo | null {
   if (host === "vimeo.com" || host === "player.vimeo.com") {
     const m = u.pathname.match(/(?:video\/)?(\d{5,12})(?:\/|$)/);
     if (m) return { source: "vimeo", id: m[1], embedUrl: `https://player.vimeo.com/video/${m[1]}?autoplay=1&dnt=1`, thumbnail: null, watchUrl: `https://vimeo.com/${m[1]}` };
+  }
+  if (host === "instagram.com") {
+    const m = u.pathname.match(/^\/(reel|p|tv)\/([A-Za-z0-9_-]{5,})\/?$/);
+    if (m) return { source: "instagram", id: m[2], embedUrl: `https://www.instagram.com/${m[1]}/${m[2]}/embed/`, thumbnail: null, watchUrl: `https://www.instagram.com/${m[1]}/${m[2]}/` };
   }
   return null;
 }
