@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { computeFee } from "@/modules/payments/fees";
+import { applyScholarship, computeFee } from "@/modules/payments/fees";
 import { validateProof, MAX_PROOF_BYTES } from "@/modules/payments/upload";
 import { buildUpiUri, isValidUpiId } from "@/modules/payments/upi";
 import { createOrder, verifyCheckoutSignature, verifyWebhookSignature } from "@/modules/payments/razorpay";
@@ -11,7 +11,7 @@ import {
 import type { StatusRecord } from "@/modules/registration/service";
 
 const rec: StatusRecord = { registrationId: "r1", editionId: "e1", reference: "INF3-ABC234", status: "payment_pending", fullName: "T P",
-  email: "t@example.com", mobile: "+919876543210", whatsapp: null, editionTitle: "E3", whatsappGroupUrl: null, paymentStatus: null };
+  email: "t@example.com", mobile: "+919876543210", whatsapp: null, editionTitle: "E3", whatsappGroupUrl: null, paymentStatus: null, scholarshipAmount: 0 };
 const creds = { reference: "INF3-ABC234", contact: "t@example.com" };
 const upi: MethodSetting = { code: "upi", label: "UPI", provider: "manual", feeAmount: 1000, currency: "INR", discounts: [], deadline: null, version: 1,
   config: { upi_id: "x@upi", instructions: "Pay", secret_internal_note: "DO NOT LEAK" } };
@@ -52,6 +52,10 @@ describe("fees", () => {
     expect(f.final).toBe(800); expect(f.discountApplied?.label).toBe("Early");
   });
   it("never goes below zero", () => expect(computeFee(100, [{ label: "x", type: "fixed", value: 500 }], "INR").final).toBe(0));
+  it("deducts a scholarship from the discounted fee without going below zero", () => {
+    expect(applyScholarship(800, 250)).toEqual({ final: 550, applied: 250 });
+    expect(applyScholarship(800, 1000)).toEqual({ final: 0, applied: 800 });
+  });
 });
 
 describe("proof upload validation", () => {
@@ -122,6 +126,14 @@ describe("public payment flow", () => {
   it("applies a configured discount server-side", async () => {
     const p = repo([{ ...upi, discounts: [{ label: "Early", type: "percent", value: 10 }] }]); await choosePayment(creds, "upi", deps(p));
     expect(p.calls).toEqual(["create:upi:900"]);
+  });
+  it("deducts the saved scholarship from the method total", async () => {
+    const p = repo();
+    const result = await getPaymentView(creds, { ...deps(p), reg: { findForStatus: async () => ({ ...rec, scholarshipAmount: 250 }) } });
+    expect(result).toMatchObject({ ok: true, view: { methods: [{ amount: 750, scholarshipAmount: 250 }] } });
+    const payment = await choosePayment(creds, "upi", { ...deps(p), reg: { findForStatus: async () => ({ ...rec, scholarshipAmount: 250 }) } });
+    expect(payment.ok).toBe(true);
+    expect(p.calls).toEqual(["create:upi:750"]);
   });
   it("refuses disabled/unknown methods and razorpay when not configured", async () => {
     expect(await choosePayment(creds, "bank_transfer", deps(repo()))).toMatchObject({ error: "method_unavailable" });

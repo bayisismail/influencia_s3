@@ -32,8 +32,8 @@ export const supabasePaymentRepository: PaymentRepository = {
     const { data, error } = await createAdminClient().from("payments").select(COLS).eq("id", id).maybeSingle();
     if (error) throw error; return data ? toRow(data as Row) : null;
   },
-  async createPayment(regId, method, amount, discounts) {
-    return (await rpc("create_payment", { p_registration: regId, p_method: method, p_fee: amount, p_discount: discounts })) as string;
+  async createPayment(regId, method, amount, discounts, scholarshipAmount) {
+    return (await rpc("create_payment", { p_registration: regId, p_method: method, p_fee: amount, p_discount: discounts, p_scholarship_amount: scholarshipAmount })) as string;
   },
   async setGatewayOrder(paymentId, orderId) { await rpc("set_gateway_order", { p_payment: paymentId, p_order: orderId }); },
   async submitProof(paymentId, txnRef, file) {

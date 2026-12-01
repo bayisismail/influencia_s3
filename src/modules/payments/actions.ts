@@ -27,7 +27,7 @@ const fail = <T,>(error: "unavailable" | "unauthorized"): PayResult<T> => ({ ok:
 export type PaymentViewWithQr = PaymentView & { qr: Record<string, string> };
 
 export async function loadPaymentView(reference: string, contact: string): Promise<PayResult<{ view: PaymentViewWithQr }>> {
-  if (await limited("payview", 30)) return fail("unauthorized");
+  if (await limited("payview", 60)) return fail("unauthorized");
   try {
     const r = await getPaymentView(creds(reference, contact), deps());
     if (!r.ok) return r;

@@ -9,6 +9,7 @@ import { notify } from "@/modules/notifications/service";
 import { registrationIdForPayment } from "@/modules/notifications/lookup";
 import { getAdmin, requirePermission } from "@/lib/auth";
 import { supabasePaymentRepository as payRepo } from "@/modules/payments/repository";
+import { computeFee } from "@/modules/payments/fees";
 import { adminRecordRefund, adminRejectPayment, adminStartReview, adminVerifyPayment } from "@/modules/payments/service";
 import { normalizePhone } from "@/modules/registration/schemas";
 import { adminUserSchema, editionSettingsSchema, istToIso, participantDeletionSchema, participantEditSchema, paymentSettingsSchema, registrationAnswerEditSchema, scholarshipAmountSchema } from "./schemas";
@@ -45,16 +46,27 @@ export async function approveRegistration(fd: FormData) {
   const id = text(fd, "id"); const path = `/admin/participants/${id}`;
   await run(path, "Registration processed.", async () => {
     const a = await requirePermission("registrations.review");
-    let scholarshipAmount = 0;
-    if (text(fd, "scholarship") === "on") {
-      const parsedAmount = scholarshipAmountSchema.safeParse(text(fd, "scholarshipAmount"));
-      if (!parsedAmount.success) throw new Error("invalid_scholarship_amount");
-      scholarshipAmount = parsedAmount.data;
+    const { data: registration, error: registrationError } = await db().from("registrations")
+      .select("edition_id,scholarship_amount").eq("id", id).maybeSingle();
+    if (registrationError) {
+      if (registrationError.code === "42703" || registrationError.code === "PGRST204") throw new Error("scholarship_approval_migration_missing");
+      throw new Error(registrationError.message);
     }
-    const { data: pays } = await db().from("payments").select("status").eq("registration_id", id);
+    if (!registration) throw new Error("invalid_input");
+    const scholarshipAmount = Number(registration.scholarship_amount ?? 0);
+    const { data: pays, error: paymentsError } = await db().from("payments").select("status").eq("registration_id", id);
+    if (paymentsError) throw new Error(paymentsError.message);
     const verified = (pays ?? []).some((p: { status: string }) => p.status === "verified");
     const override = text(fd, "override") === "on" && a.role === "super_admin";
-    if (!verified && !override) throw new Error("payment_not_verified");
+    let coveredByScholarship = false;
+    if (!verified && !override) {
+      const now = new Date();
+      const methods = (await payRepo.listMethods(registration.edition_id))
+        .filter((method) => !method.deadline || now <= new Date(method.deadline));
+      coveredByScholarship = methods.length > 0 && methods.every((method) =>
+        computeFee(method.feeAmount, method.discounts, method.currency, now).final <= scholarshipAmount);
+    }
+    if (!verified && !override && !coveredByScholarship) throw new Error("payment_not_verified");
     const { data, error } = await db().rpc("confirm_registration", {
       p_registration: id,
       p_actor: a.adminId,
@@ -62,11 +74,41 @@ export async function approveRegistration(fd: FormData) {
     });
     if (error?.code === "PGRST202" || error?.code === "42883") throw new Error("scholarship_approval_migration_missing");
     if (error) throw new Error(error.message);
-    await audit(a.adminId, override && !verified ? "registration.approved_override" : "registration.approved", "registration", id, null, {
+    const action = override && !verified ? "registration.approved_override"
+      : coveredByScholarship && !verified ? "registration.approved_scholarship" : "registration.approved";
+    await audit(a.adminId, action, "registration", id, null, {
       result: data,
       scholarship_amount: scholarshipAmount,
     });
     if (data === "confirmed") await notify("registration_approved", id);
+  });
+}
+export async function saveRegistrationScholarship(fd: FormData) {
+  const id = text(fd, "id"); const path = `/admin/participants/${id}`;
+  await run(path, "Scholarship saved and applied to the payment amount.", async () => {
+    const a = await requirePermission("registrations.review");
+    let scholarshipAmount = 0;
+    if (text(fd, "scholarship") === "on") {
+      const parsedAmount = scholarshipAmountSchema.safeParse(text(fd, "scholarshipAmount"));
+      if (!parsedAmount.success) throw new Error("invalid_scholarship_amount");
+      scholarshipAmount = parsedAmount.data;
+    }
+    const { data: before, error: readError } = await db().from("registrations")
+      .select("scholarship_amount").eq("id", id).maybeSingle();
+    if (readError) {
+      if (readError.code === "42703" || readError.code === "PGRST204") throw new Error("scholarship_deduction_migration_missing");
+      throw new Error(readError.message);
+    }
+    if (!before) throw new Error("invalid_input");
+    const { error } = await db().rpc("set_registration_scholarship", {
+      p_registration: id,
+      p_scholarship_amount: scholarshipAmount,
+      p_actor: a.adminId,
+    });
+    if (error?.code === "PGRST202" || error?.code === "42883") throw new Error("scholarship_deduction_migration_missing");
+    if (error) throw new Error(error.message);
+    await audit(a.adminId, "registration.scholarship_updated", "registration", id,
+      { scholarship_amount: Number(before.scholarship_amount ?? 0) }, { scholarship_amount: scholarshipAmount });
   });
 }
 export async function changeRegistrationStatus(fd: FormData) {

@@ -19,7 +19,7 @@ export interface RegistrationRepository {
 
 export interface StatusRecord {
   registrationId: string; editionId: string; reference: string; status: string; fullName: string; email: string; mobile: string; whatsapp: string | null;
-  editionTitle: string; whatsappGroupUrl: string | null; paymentStatus: string | null;
+  editionTitle: string; whatsappGroupUrl: string | null; paymentStatus: string | null; scholarshipAmount: number;
 }
 
 const KNOWN = new Set(["registration_closed", "deadline_passed", "duplicate_registration", "edition_not_found"]);

@@ -26,12 +26,23 @@ export function PaymentPanel({ reference, contact }: { reference: string; contac
   }, [reference, contact]);
   useEffect(() => {
     let live = true;
-    void loadPaymentView(reference, contact).then((r) => {
+    const refresh = async () => {
+      const r = await loadPaymentView(reference, contact);
       if (!live) return;
-      if (r.ok) setView(r.view); else setError("We couldn’t load payment details right now. Please refresh, or contact the team.");
-    });
-    return () => { live = false; };
-  }, [reference, contact]);
+      if (r.ok) { setView(r.view); setError(null); } else setError("We couldn’t load payment details right now. Please refresh, or contact the team.");
+    };
+    void refresh();
+    if (view?.payment) return () => { live = false; };
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, 60_000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      live = false;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [reference, contact, view?.payment?.id]);
 
   if (error) return <p role="alert" className="rounded-xl bg-crimson/10 p-4 text-crimson">{error}</p>;
   if (!view) return <p className="text-charcoal/70">Loading payment options…</p>;
@@ -42,7 +53,8 @@ export function PaymentPanel({ reference, contact }: { reference: string; contac
 
   const choose = (code: string) => start(async () => {
     const r = await selectPaymentMethod(reference, contact, code);
-    if (!r.ok) setNote(r.error === "payment_in_progress" ? "A payment is already being verified." : "That payment method isn’t available right now.");
+    if (!r.ok) setNote(r.error === "payment_in_progress" ? "A payment is already being verified." : r.error === "fee_changed"
+      ? "Your scholarship amount changed. Refresh the payment details before continuing." : "That payment method isn’t available right now.");
     await reload();
   });
 
@@ -76,6 +88,9 @@ export function PaymentPanel({ reference, contact }: { reference: string; contac
   if (p && ["refunded", "partially_refunded"].includes(p.status))
     return <Box title="Payment refunded"><p>A refund has been recorded for this registration. Contact the team for details.</p></Box>;
 
+  if (view.methods.length > 0 && view.methods.every((m) => m.amount === 0))
+    return <Box title="Scholarship applied"><p>Your scholarship covers the registration fee, so no payment is due. The organizers can now review your registration.</p></Box>;
+
   if (!view.methods.length)
     return <Box title="Payment"><p>Payment options are not open yet. Your registration is saved under reference <strong>{reference}</strong>; the team will be in touch, or return to Registration Status later.</p></Box>;
 
@@ -89,7 +104,7 @@ export function PaymentPanel({ reference, contact }: { reference: string; contac
           {view.methods.map((m) => (
             <button key={m.code} type="button" disabled={pending} onClick={() => choose(m.code)}
               className="flex w-full items-center justify-between rounded-xl border border-charcoal/20 bg-white px-5 py-4 text-left transition hover:border-crimson">
-              <span>{m.label}</span><span className="font-semibold text-crimson">{formatMoney(m.amount, m.currency)}{m.discountLabel ? ` · ${m.discountLabel}` : ""}</span>
+              <span>{m.label}</span><span className="font-semibold text-crimson">{formatMoney(m.amount, m.currency)}{m.discountLabel ? ` · ${m.discountLabel}` : ""}{m.scholarshipAmount > 0 ? ` · Scholarship ${formatMoney(m.scholarshipAmount, m.currency)}` : ""}</span>
             </button>))}
         </fieldset>)}
 

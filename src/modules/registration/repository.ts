@@ -27,7 +27,7 @@ export const supabaseRegistrationRepository: RegistrationRepository = {
   async findForStatus(reference): Promise<StatusRecord | null> {
     const db = createAdminClient();
     const { data, error } = await db.from("registrations")
-      .select("id,edition_id,reference,status,participants(full_name,email,mobile,whatsapp),event_editions(title,whatsapp_group_url),payments(status,created_at)")
+      .select("id,edition_id,reference,status,scholarship_amount,participants(full_name,email,mobile,whatsapp),event_editions(title,whatsapp_group_url),payments(status,created_at)")
       .eq("reference", reference).maybeSingle();
     if (error) throw error;
     if (!data) return null;
@@ -35,6 +35,6 @@ export const supabaseRegistrationRepository: RegistrationRepository = {
     const e = data.event_editions as unknown as { title: string; whatsapp_group_url: string | null };
     const pays = ((data.payments ?? []) as { status: string; created_at: string }[]).sort((a, b) => b.created_at.localeCompare(a.created_at));
     return { registrationId: data.id, editionId: data.edition_id, reference: data.reference, status: data.status, fullName: p.full_name, email: p.email, mobile: p.mobile, whatsapp: p.whatsapp,
-      editionTitle: e.title, whatsappGroupUrl: e.whatsapp_group_url, paymentStatus: pays[0]?.status ?? null };
+      editionTitle: e.title, whatsappGroupUrl: e.whatsapp_group_url, paymentStatus: pays[0]?.status ?? null, scholarshipAmount: Number(data.scholarship_amount ?? 0) };
   },
 };

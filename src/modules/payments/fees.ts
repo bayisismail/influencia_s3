@@ -1,5 +1,6 @@
 export interface Discount { label: string; type: "percent" | "fixed"; value: number; valid_from?: string; valid_until?: string }
 export interface FeeResult { baseFee: number; discountApplied: Discount | null; final: number; currency: string }
+export interface ScholarshipResult { final: number; applied: number }
 
 /** Best single non-stackable discount currently valid. Pure; server-side only trust. */
 export function computeFee(baseFee: number, discounts: Discount[], currency: string, now = new Date()): FeeResult {
@@ -12,6 +13,11 @@ export function computeFee(baseFee: number, discounts: Discount[], currency: str
     if (rounded < bestAmount) { best = d; bestAmount = rounded; }
   }
   return { baseFee, discountApplied: best, final: bestAmount, currency };
+}
+
+export function applyScholarship(fee: number, scholarshipAmount: number): ScholarshipResult {
+  const applied = Math.min(fee, Math.max(0, scholarshipAmount));
+  return { final: Math.max(0, Math.round((fee - applied) * 100) / 100), applied };
 }
 
 export function formatMoney(amount: number, currency: string) {
