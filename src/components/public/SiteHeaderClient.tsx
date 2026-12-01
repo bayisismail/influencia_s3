@@ -8,16 +8,16 @@ export function SiteHeaderClient({ nav, logo, logoAlt }: { nav: { href: string; 
   const [open, setOpen] = useState(false);
   return (
     <header className="absolute inset-x-0 top-0 z-50">
-      <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5">
-        <Link href="/" className="font-display text-2xl uppercase tracking-wide text-white" onClick={() => setOpen(false)} aria-label="Influencia home">
+      <div className="mx-auto grid max-w-7xl grid-cols-[1fr_auto_1fr] items-center px-5 py-5 lg:grid-cols-2">
+        <Link href="/" className="col-start-2 justify-self-center font-display text-2xl uppercase tracking-wide text-white lg:col-start-1" onClick={() => setOpen(false)} aria-label="Influencia home">
           {logo ? <Image src={logo} alt={logoAlt ?? "Influencia"} width={200} height={48} priority className="h-10 w-auto max-w-[11rem] object-contain" /> : "Influencia"}
         </Link>
-        <nav aria-label="Primary" className="hidden items-center gap-7 text-sm text-white/90 lg:flex">
+        <nav aria-label="Primary" className="col-start-2 hidden items-center justify-self-end gap-4 text-xs text-white/90 lg:flex xl:gap-7 xl:text-sm">
           {nav.map((n) => <Link key={n.href} href={n.href} className="transition hover:text-white hover:underline hover:underline-offset-8">{n.label}</Link>)}
-          <Link href="/register" className="rounded-full bg-white px-5 py-2 font-semibold text-crimson transition hover:bg-warm">Reserve Your Seat</Link>
+          <Link href="/register" className="rounded-full bg-white px-4 py-2 font-semibold text-crimson transition hover:bg-warm xl:px-5">Reserve Your Seat</Link>
         </nav>
         <button type="button" aria-expanded={open} aria-controls="mobile-nav" aria-label={open ? "Close menu" : "Open menu"}
-          className="flex h-11 w-11 flex-col items-center justify-center gap-1.5 lg:hidden" onClick={() => setOpen((v) => !v)}>
+          className="col-start-3 flex h-11 w-11 justify-self-end flex-col items-center justify-center gap-1.5 lg:hidden" onClick={() => setOpen((v) => !v)}>
           <span className={`h-0.5 w-6 bg-white transition ${open ? "translate-y-2 rotate-45" : ""}`} />
           <span className={`h-0.5 w-6 bg-white transition ${open ? "opacity-0" : ""}`} />
           <span className={`h-0.5 w-6 bg-white transition ${open ? "-translate-y-2 -rotate-45" : ""}`} />
