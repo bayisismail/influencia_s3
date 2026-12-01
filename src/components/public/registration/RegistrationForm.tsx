@@ -28,7 +28,7 @@ export function RegistrationForm({ config }: { config: RegistrationFormConfig })
         <p className="text-xs uppercase tracking-[0.3em] text-crimson">Registration received</p>
         <h2 className="mt-2 font-serif text-3xl">Your reference</h2>
         <p className="mt-3 select-all font-display text-5xl tracking-wider text-crimson">{state.reference}</p>
-        <p className="mt-4 text-charcoal/80">Keep this reference. Your seat is confirmed only after payment is verified and the organizers approve your registration.</p>
+        <p className="mt-4 text-charcoal/80">Keep this reference. The organizers will review your registration and open payment. Your seat is confirmed after payment is verified and your registration is approved.</p>
         <div className="mt-6 flex flex-wrap gap-4 text-sm font-semibold">
           <Link href="/registration-status" className="text-crimson underline underline-offset-4">Check status</Link>
           <a href={waLink(office.wa, `Hello, I registered for ${edition.title} ${edition.editionLabel}. My reference is ${state.reference}.`)} target="_blank" rel="noopener noreferrer" className="text-crimson underline underline-offset-4">Message the office on WhatsApp</a>

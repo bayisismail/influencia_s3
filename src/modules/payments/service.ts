@@ -1,6 +1,6 @@
 import { can, type Permission, type Role } from "@/lib/rbac";
 import { authenticateRegistrant, type RegistrationRepository, type StatusRecord } from "@/modules/registration/service";
-import { computeFee, type Discount } from "./fees";
+import { applyScholarship, computeFee, type Discount } from "./fees";
 import { createOrder, verifyCheckoutSignature, verifyWebhookSignature } from "./razorpay";
 import { validateProof } from "./upload";
 
@@ -18,7 +18,7 @@ export interface PaymentRepository {
   listMethods(editionId: string): Promise<MethodSetting[]>;
   getLivePayment(registrationId: string): Promise<PaymentRow | null>;
   getPayment(id: string): Promise<PaymentRow | null>;
-  createPayment(registrationId: string, method: string, amount: number, discounts: unknown): Promise<string>;
+  createPayment(registrationId: string, method: string, amount: number, discounts: unknown, scholarshipAmount: number): Promise<string>;
   setGatewayOrder(paymentId: string, orderId: string): Promise<void>;
   submitProof(paymentId: string, txnRef: string | null, file: { bytes: Uint8Array; mime: string; ext: string } | null): Promise<void>;
   applyGateway(orderId: string, gatewayPaymentId: string, amount: number | null, source: string): Promise<void>;
@@ -45,9 +45,9 @@ export function publicConfig(code: string, config: Record<string, unknown>) {
   return out;
 }
 
-export interface PublicMethod { code: string; label: string; amount: number; baseFee: number; discountLabel: string | null; currency: string; config: Record<string, string> }
-export interface PaymentView { payment: Pick<PaymentRow, "id" | "status" | "amount" | "currency" | "method" | "rejectionReason"> | null; methods: PublicMethod[]; registrationStatus: string }
-export type PayError = "unauthorized" | "no_methods" | "method_unavailable" | "invalid_payment" | "invalid_input" | "payment_in_progress" | "unavailable";
+export interface PublicMethod { code: string; label: string; amount: number; baseFee: number; discountLabel: string | null; scholarshipAmount: number; currency: string; config: Record<string, string> }
+export interface PaymentView { payment: Pick<PaymentRow, "id" | "status" | "amount" | "currency" | "method" | "rejectionReason"> | null; methods: PublicMethod[]; registrationStatus: string; paymentReady: boolean; participant: { fullName: string; email: string; mobile: string; organization: string | null; designation: string | null; city: string | null } }
+export type PayError = "unauthorized" | "no_methods" | "method_unavailable" | "invalid_payment" | "invalid_input" | "payment_in_progress" | "fee_changed" | "approval_pending" | "unavailable";
 export type PayResult<T> = ({ ok: true } & T) | { ok: false; error: PayError; detail?: string };
 
 async function auth(creds: Record<string, unknown>, d: Deps): Promise<StatusRecord | null> {
@@ -58,29 +58,39 @@ export async function getPaymentView(creds: Record<string, unknown>, d: Deps): P
   const r = await auth(creds, d); if (!r) return { ok: false, error: "unauthorized" };
   const [settings, payment] = await Promise.all([d.pay.listMethods(r.editionId), d.pay.getLivePayment(r.registrationId)]);
   const now = d.now ?? new Date();
-  const methods: PublicMethod[] = settings
+  const methods: PublicMethod[] = (r.paymentReady ? settings : [])
     .filter((m) => (m.provider === "razorpay" ? d.razorpay !== null : true))
     .filter((m) => !m.deadline || now <= new Date(m.deadline))
     .map((m) => { const f = computeFee(m.feeAmount, m.discounts, m.currency, now);
-      return { code: m.code, label: m.label, amount: f.final, baseFee: f.baseFee, discountLabel: f.discountApplied?.label ?? null, currency: m.currency, config: publicConfig(m.code, m.config) }; });
-  return { ok: true, view: { registrationStatus: r.status, methods,
+      const scholarship = applyScholarship(f.final, r.scholarshipAmount);
+      return { code: m.code, label: m.label, amount: scholarship.final, baseFee: f.baseFee, discountLabel: f.discountApplied?.label ?? null,
+        scholarshipAmount: scholarship.applied, currency: m.currency, config: publicConfig(m.code, m.config) }; });
+  return { ok: true, view: { registrationStatus: r.status, paymentReady: r.paymentReady,
+    participant: { fullName: r.fullName, email: r.email, mobile: r.mobile, organization: r.organization, designation: r.designation, city: r.city }, methods,
     payment: payment ? { id: payment.id, status: payment.status, amount: payment.amount, currency: payment.currency, method: payment.method, rejectionReason: payment.rejectionReason } : null } };
 }
 
 export async function choosePayment(creds: Record<string, unknown>, method: string, d: Deps): Promise<PayResult<{ paymentId: string }>> {
   const r = await auth(creds, d); if (!r) return { ok: false, error: "unauthorized" };
   if (["confirmed", "rejected", "cancelled"].includes(r.status)) return { ok: false, error: "invalid_payment" };
+  if (!r.paymentReady) return { ok: false, error: "approval_pending" };
   const settings = (await d.pay.listMethods(r.editionId)).find((m) => m.code === method);
   if (!settings || (settings.provider === "razorpay" && !d.razorpay)) return { ok: false, error: "method_unavailable" };
   const now = d.now ?? new Date();
   if (settings.deadline && now > new Date(settings.deadline)) return { ok: false, error: "method_unavailable" };
-  const fee = computeFee(settings.feeAmount, settings.discounts, settings.currency, now); // amount always from stored settings
+  const fee = computeFee(settings.feeAmount, settings.discounts, settings.currency, now);
+  const scholarship = applyScholarship(fee.final, r.scholarshipAmount);
+  const discounts = [
+    ...(fee.discountApplied ? [fee.discountApplied] : []),
+    ...(scholarship.applied > 0 ? [{ label: "Scholarship award", type: "fixed", value: scholarship.applied }] : []),
+  ];
   try {
-    const id = await d.pay.createPayment(r.registrationId, method, fee.final, fee.discountApplied ? [fee.discountApplied] : []);
+    const id = await d.pay.createPayment(r.registrationId, method, scholarship.final, discounts, r.scholarshipAmount);
     return { ok: true, paymentId: id };
   } catch (e) {
     const m = e instanceof Error ? e.message : "";
     if (m.includes("payment_in_progress")) return { ok: false, error: "payment_in_progress" };
+    if (m.includes("scholarship_changed")) return { ok: false, error: "fee_changed" };
     if (m.includes("method_unavailable") || m.includes("payment_deadline_passed")) return { ok: false, error: "method_unavailable" };
     return { ok: false, error: "unavailable" };
   }

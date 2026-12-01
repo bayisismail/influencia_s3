@@ -6,6 +6,7 @@ import { buildUpiUri } from "@/modules/payments/upi-uri";
 import { formatMoney } from "@/modules/payments/fees";
 import { isOfflineMethod } from "@/modules/payments/rules";
 import { inputCls } from "./Field";
+import { TicketPanel } from "./TicketPanel";
 
 const PROOF_ERRORS: Record<string, string> = {
   transaction_ref: "Enter the transaction / UTR reference exactly as shown in your payment app (6–40 letters or digits).",
@@ -14,7 +15,7 @@ const PROOF_ERRORS: Record<string, string> = {
 };
 type RzpWindow = Window & { Razorpay?: new (o: Record<string, unknown>) => { open(): void } };
 
-export function PaymentPanel({ reference, contact }: { reference: string; contact: string }) {
+export function PaymentPanel({ reference, contact, onStatusChange }: { reference: string; contact: string; onStatusChange?: (status: string) => void }) {
   const [view, setView] = useState<PaymentViewWithQr | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -22,16 +23,27 @@ export function PaymentPanel({ reference, contact }: { reference: string; contac
 
   const reload = useCallback(async () => {
     const r = await loadPaymentView(reference, contact);
-    if (r.ok) { setView(r.view); setError(null); } else setError("We couldn’t load payment details right now. Please refresh, or contact the team.");
-  }, [reference, contact]);
+    if (r.ok) { setView(r.view); onStatusChange?.(r.view.registrationStatus); setError(null); } else setError("We couldn’t load payment details right now. Please refresh, or contact the team.");
+  }, [reference, contact, onStatusChange]);
   useEffect(() => {
     let live = true;
-    void loadPaymentView(reference, contact).then((r) => {
+    const refresh = async () => {
+      const r = await loadPaymentView(reference, contact);
       if (!live) return;
-      if (r.ok) setView(r.view); else setError("We couldn’t load payment details right now. Please refresh, or contact the team.");
-    });
-    return () => { live = false; };
-  }, [reference, contact]);
+      if (r.ok) { setView(r.view); onStatusChange?.(r.view.registrationStatus); setError(null); } else setError("We couldn’t load payment details right now. Please refresh, or contact the team.");
+    };
+    void refresh();
+    if (view?.registrationStatus === "confirmed") return () => { live = false; };
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, 60_000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      live = false;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [reference, contact, onStatusChange, view?.payment?.id, view?.registrationStatus]);
 
   if (error) return <p role="alert" className="rounded-xl bg-crimson/10 p-4 text-crimson">{error}</p>;
   if (!view) return <p className="text-charcoal/70">Loading payment options…</p>;
@@ -42,7 +54,8 @@ export function PaymentPanel({ reference, contact }: { reference: string; contac
 
   const choose = (code: string) => start(async () => {
     const r = await selectPaymentMethod(reference, contact, code);
-    if (!r.ok) setNote(r.error === "payment_in_progress" ? "A payment is already being verified." : "That payment method isn’t available right now.");
+    if (!r.ok) setNote(r.error === "payment_in_progress" ? "A payment is already being verified." : r.error === "fee_changed"
+      ? "Your scholarship amount changed. Refresh the payment details before continuing." : "That payment method isn’t available right now.");
     await reload();
   });
 
@@ -68,7 +81,24 @@ export function PaymentPanel({ reference, contact }: { reference: string; contac
   });
 
   // ---- states ----
-  if (view.registrationStatus === "confirmed") return <Box title="Seat confirmed"><p>Your seat is confirmed. See you on the day.</p></Box>;
+  const participant = view.participant;
+  const details = (
+    <dl className="mt-4 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-2">
+      <div><dt className="text-charcoal/60">Name</dt><dd className="font-medium">{participant.fullName}</dd></div>
+      <div><dt className="text-charcoal/60">Email</dt><dd className="break-all">{participant.email}</dd></div>
+      <div><dt className="text-charcoal/60">Mobile</dt><dd>{participant.mobile}</dd></div>
+      {participant.organization && <div><dt className="text-charcoal/60">Organization</dt><dd>{participant.organization}</dd></div>}
+      {participant.designation && <div><dt className="text-charcoal/60">Role</dt><dd>{participant.designation}</dd></div>}
+      {participant.city && <div><dt className="text-charcoal/60">City</dt><dd>{participant.city}</dd></div>}
+    </dl>
+  );
+  if (!view.paymentReady && !p) return (
+    <Box title="Waiting for approval">
+      <p>Your registration details are below. The organizers will review your registration and set any scholarship before payment is opened.</p>
+      {details}
+    </Box>
+  );
+  if (view.registrationStatus === "confirmed") return <Box title="Seat confirmed"><p>Your seat is confirmed. See you on the day.</p><TicketPanel reference={reference} contact={contact} /></Box>;
   if (p && ["proof_submitted", "under_verification"].includes(p.status))
     return <Box title="Payment submitted"><p>Your payment details are with our team for verification. Your seat is confirmed only after verification and organizer approval. Check progress any time on the Registration Status page.</p></Box>;
   if (p && ["verified"].includes(p.status))
@@ -76,11 +106,15 @@ export function PaymentPanel({ reference, contact }: { reference: string; contac
   if (p && ["refunded", "partially_refunded"].includes(p.status))
     return <Box title="Payment refunded"><p>A refund has been recorded for this registration. Contact the team for details.</p></Box>;
 
+  if (view.methods.length > 0 && view.methods.every((m) => m.amount === 0))
+    return <Box title="Scholarship applied"><p>Your scholarship covers the registration fee, so no payment is due. The organizers can now verify your registration.</p>{details}</Box>;
+
   if (!view.methods.length)
-    return <Box title="Payment"><p>Payment options are not open yet. Your registration is saved under reference <strong>{reference}</strong>; the team will be in touch, or return to Registration Status later.</p></Box>;
+    return <Box title="Payment"><p>Payment options aren’t available right now. Your registration is saved under reference <strong>{reference}</strong>; return to Registration Status later or contact the organizers.</p>{details}</Box>;
 
   return (
     <Box title="Complete your payment" busy={pending}>
+      {details}
       {note && <p role="status" className="mb-4 rounded-xl bg-white p-3 text-sm">{note}</p>}
       {p?.status === "rejected" && <p role="alert" className="mb-4 rounded-xl bg-crimson/10 p-3 text-crimson">Your last payment submission wasn’t accepted{p.rejectionReason ? `: ${p.rejectionReason}` : "."} Please resubmit below or choose another method.</p>}
 
@@ -89,7 +123,7 @@ export function PaymentPanel({ reference, contact }: { reference: string; contac
           {view.methods.map((m) => (
             <button key={m.code} type="button" disabled={pending} onClick={() => choose(m.code)}
               className="flex w-full items-center justify-between rounded-xl border border-charcoal/20 bg-white px-5 py-4 text-left transition hover:border-crimson">
-              <span>{m.label}</span><span className="font-semibold text-crimson">{formatMoney(m.amount, m.currency)}{m.discountLabel ? ` · ${m.discountLabel}` : ""}</span>
+              <span>{m.label}</span><span className="font-semibold text-crimson">{formatMoney(m.amount, m.currency)}{m.discountLabel ? ` · ${m.discountLabel}` : ""}{m.scholarshipAmount > 0 ? ` · Scholarship ${formatMoney(m.scholarshipAmount, m.currency)}` : ""}</span>
             </button>))}
         </fieldset>)}
 

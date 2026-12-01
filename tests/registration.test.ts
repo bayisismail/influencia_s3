@@ -212,7 +212,8 @@ describe("registerParticipant", () => {
 
 describe("lookupStatus", () => {
   const rec: StatusRecord = { registrationId: "r1", editionId: "e1", reference: "INF3-ABC234", status: "confirmed", fullName: "Test Person", email: "test@example.com",
-    mobile: "+919876543210", whatsapp: null, editionTitle: "Edition 3", whatsappGroupUrl: "https://chat.example/x", paymentStatus: "verified" };
+    mobile: "+919876543210", whatsapp: null, organization: null, designation: null, city: null,
+    editionTitle: "Edition 3", eventDate: null, venueName: null, venueCity: null, whatsappGroupUrl: "https://chat.example/x", paymentStatus: "verified", scholarshipAmount: 0, paymentReady: true };
   it("matches by email or phone, case-insensitively", async () => {
     const repo = fakeRepo(); repo.rec = rec;
     expect(await lookupStatus({ reference: "inf3-abc234", contact: "TEST@example.com" }, repo)).toMatchObject({ found: true, firstName: "Test" });

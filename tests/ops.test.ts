@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { PDFDocument, StandardFonts } from "pdf-lib";
+import QRCode from "qrcode";
 import { signCheckInToken, verifyCheckInToken } from "@/modules/attendance/token";
 import { canRenderName, generateCertificatesPdf, pdfSafe } from "@/modules/certificates/pdf";
+import { generateETicketPdf } from "@/modules/registration/ticket-pdf";
 import { DEFAULTS, TEMPLATE_KEYS, escapeHtml, renderTemplate, textToHtml } from "@/modules/notifications/templates";
 import { emailConfigured, sendEmail } from "@/modules/notifications/email";
 import { bulkSchema, certificateTemplateSchema, notificationTemplateSchema } from "@/modules/ops/schemas";
@@ -43,6 +45,18 @@ describe("certificate PDF", () => {
     const pdf = await PDFDocument.create(); const f = await pdf.embedFont(StandardFonts.TimesRoman);
     expect(pdfSafe(f, "José").text).toBe("José"); expect(pdfSafe(f, "മലയാളം").lossy).toBe(true);
     expect(canRenderName("José Müller")).toBe(true); expect(canRenderName("മലയാളം")).toBe(false);
+  });
+});
+
+describe("event e-ticket PDF", () => {
+  it("includes a scannable QR and produces a single-page ticket", async () => {
+    const qr = Buffer.from((await QRCode.toDataURL("check-in-token")).split(",")[1], "base64");
+    const bytes = await generateETicketPdf({
+      name: "Test Person", reference: "INF3-ABC234", eventTitle: "Influencia Edition 3",
+      eventDate: "19 December 2026, 9:00 am", venue: "Hotel Tiara, Calicut", qrPng: qr,
+    });
+    expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe("%PDF-");
+    expect((await PDFDocument.load(bytes)).getPageCount()).toBe(1);
   });
 });
 
