@@ -96,10 +96,9 @@ export function PaymentPanel({ reference, contact, onStatusChange }: { reference
   );
   const paymentSummary = p && ["verified", "partially_refunded", "refunded"].includes(p.status) ? (
     <dl className="mt-4 space-y-1 rounded-xl bg-white/70 p-4 text-sm">
-      <div className="flex justify-between gap-4"><dt>Total after scholarship</dt><dd className="font-medium">{formatMoney(p.netAmountDue, p.currency)}</dd></div>
-      <div className="flex justify-between gap-4"><dt>Payment received</dt><dd className="font-medium">{formatMoney(p.amount, p.currency)}</dd></div>
-      {view.scholarshipAmount > 0 && <div className="flex justify-between gap-4"><dt>Scholarship applied</dt><dd className="font-medium">{formatMoney(view.scholarshipAmount, p.currency)}</dd></div>}
-      {view.scholarshipCreditDue > 0 && <div className="flex justify-between gap-4 text-crimson"><dt>Credit / refund due</dt><dd className="font-semibold">{formatMoney(view.scholarshipCreditDue, p.currency)}</dd></div>}
+      <div className="flex justify-between gap-4"><dt>Original total</dt><dd className="font-medium">{formatMoney(p.originalAmount, p.currency)}</dd></div>
+      <div className="flex justify-between gap-4"><dt>Scholarship applied</dt><dd className="font-medium">{formatMoney(view.scholarshipAmount, p.currency)}</dd></div>
+      <div className="flex justify-between gap-4"><dt>Balance after scholarship</dt><dd className="font-semibold">{formatMoney(p.netAmountDue, p.currency)}</dd></div>
     </dl>
   ) : null;
   if (view.registrationStatus === "confirmed") return <Box title="Seat confirmed"><p>Your seat is confirmed. See you on the day.</p>{paymentSummary}<TicketPanel reference={reference} contact={contact} /></Box>;

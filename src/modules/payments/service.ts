@@ -2,6 +2,7 @@ import { can, type Permission, type Role } from "@/lib/rbac";
 import { authenticateRegistrant, type RegistrationRepository, type StatusRecord } from "@/modules/registration/service";
 import { applyScholarship, computeFee, type Discount } from "./fees";
 import { createOrder, verifyCheckoutSignature, verifyWebhookSignature } from "./razorpay";
+import { paymentBaseDue } from "./snapshot";
 import { validateProof } from "./upload";
 
 export interface MethodSetting {
@@ -46,7 +47,7 @@ export function publicConfig(code: string, config: Record<string, unknown>) {
 }
 
 export interface PublicMethod { code: string; label: string; amount: number; baseFee: number; discountLabel: string | null; scholarshipAmount: number; currency: string; config: Record<string, string> }
-export interface PaymentView { payment: (Pick<PaymentRow, "id" | "status" | "amount" | "currency" | "method" | "rejectionReason"> & { netAmountDue: number }) | null; methods: PublicMethod[]; registrationStatus: string; scholarshipAmount: number; scholarshipCreditDue: number; participant: { fullName: string; email: string; mobile: string; organization: string | null; designation: string | null; city: string | null } }
+export interface PaymentView { payment: (Pick<PaymentRow, "id" | "status" | "amount" | "currency" | "method" | "rejectionReason"> & { originalAmount: number; netAmountDue: number }) | null; methods: PublicMethod[]; registrationStatus: string; scholarshipAmount: number; scholarshipCreditDue: number; participant: { fullName: string; email: string; mobile: string; organization: string | null; designation: string | null; city: string | null } }
 export type PayError = "unauthorized" | "no_methods" | "method_unavailable" | "invalid_payment" | "invalid_input" | "payment_in_progress" | "fee_changed" | "unavailable";
 export type PayResult<T> = ({ ok: true } & T) | { ok: false; error: PayError; detail?: string };
 
@@ -68,7 +69,8 @@ export async function getPaymentView(creds: Record<string, unknown>, d: Deps): P
   return { ok: true, view: { registrationStatus: r.status, scholarshipAmount: r.scholarshipAmount, scholarshipCreditDue: r.scholarshipCreditDue,
     participant: { fullName: r.fullName, email: r.email, mobile: r.mobile, organization: r.organization, designation: r.designation, city: r.city }, methods,
     payment: payment ? { id: payment.id, status: payment.status, amount: payment.amount, currency: payment.currency, method: payment.method,
-      rejectionReason: payment.rejectionReason, netAmountDue: Number(payment.feeSnapshot?.net_due ?? payment.feeSnapshot?.final ?? payment.amount) } : null } };
+      rejectionReason: payment.rejectionReason, originalAmount: paymentBaseDue(payment.feeSnapshot, payment.amount),
+      netAmountDue: Number(payment.feeSnapshot?.net_due ?? payment.feeSnapshot?.final ?? payment.amount) } : null } };
 }
 
 export async function choosePayment(creds: Record<string, unknown>, method: string, d: Deps): Promise<PayResult<{ paymentId: string }>> {

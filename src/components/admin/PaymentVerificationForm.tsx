@@ -9,7 +9,6 @@ export function PaymentVerificationForm({
   paymentId,
   back,
   baseAmount,
-  paymentAmount,
   scholarshipAmount,
   currency,
   alreadyVerified = false,
@@ -17,7 +16,6 @@ export function PaymentVerificationForm({
   paymentId: string;
   back: string;
   baseAmount: number;
-  paymentAmount: number;
   scholarshipAmount: number;
   currency: string;
   alreadyVerified?: boolean;
@@ -28,7 +26,6 @@ export function PaymentVerificationForm({
   const requestedScholarship = awarded && Number.isFinite(parsedAmount) && parsedAmount > 0 ? parsedAmount : 0;
   const appliedScholarship = Math.min(baseAmount, requestedScholarship);
   const netDue = Math.max(0, Math.round((baseAmount - appliedScholarship) * 100) / 100);
-  const creditDue = Math.max(0, Math.round((paymentAmount - netDue) * 100) / 100);
 
   return (
     <form action={verifyPayment} className="space-y-3 rounded-xl bg-warm p-4">
@@ -58,10 +55,7 @@ export function PaymentVerificationForm({
         <p>Original total: {formatMoney(baseAmount, currency)}</p>
         <p>Scholarship applied: {formatMoney(appliedScholarship, currency)}</p>
         <p>Balance after scholarship: <strong>{formatMoney(netDue, currency)}</strong></p>
-        <p>Payment received: {formatMoney(paymentAmount, currency)}</p>
-        {creditDue > 0 && <p className="font-semibold text-crimson">Credit / refund due: {formatMoney(creditDue, currency)}</p>}
       </div>
-      <p className="text-xs text-charcoal/60">Any credit shown is recorded as due; it is not marked as refunded until a refund is actually processed.</p>
       <button className={`${btn} disabled:opacity-50`} disabled={awarded && (!Number.isFinite(parsedAmount) || parsedAmount <= 0)}>
         {alreadyVerified ? "Save scholarship adjustment" : "Save scholarship & verify payment"}
       </button>

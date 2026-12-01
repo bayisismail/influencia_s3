@@ -60,7 +60,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
               </form>}
               <PaymentVerificationForm paymentId={payment.id} back={back}
                 baseAmount={paymentBaseDue(payment.fee_snapshot, Number(payment.amount))}
-                paymentAmount={Number(payment.amount)} scholarshipAmount={scholarship}
+                scholarshipAmount={scholarship}
                 currency={payment.currency} alreadyVerified={isVerified} />
               {adminCanReject(payment.status) && <form action={rejectPayment} className="flex gap-2">
                 <input type="hidden" name="paymentId" value={payment.id} /><input type="hidden" name="back" value={back} />
