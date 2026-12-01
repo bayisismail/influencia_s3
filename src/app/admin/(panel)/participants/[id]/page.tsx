@@ -5,7 +5,7 @@ import { registrationDetail } from "@/modules/admin/queries";
 import { approveRegistration, changeRegistrationStatus, deleteParticipantPermanently, refundPayment, rejectPayment, reviewPayment, updateParticipant, verifyPayment } from "@/modules/admin/actions";
 import { ProofButton } from "@/components/admin/ProofButton";
 import { Badge, btn, btnGhost, Card, field, Flash, money, PageTitle, when, type SP } from "@/components/admin/ui";
-import { CATEGORIES } from "@/modules/registration/schemas";
+import { ALL_CATEGORIES } from "@/modules/registration/categories";
 import { whatsappLink } from "@/modules/notifications/service";
 import { TEMPLATE_LABELS, type TemplateKey } from "@/modules/notifications/templates";
 import { resendNotification } from "@/modules/ops/actions";
@@ -14,6 +14,26 @@ import { adminCanReject, adminCanVerify } from "@/modules/payments/rules";
 type Ev = { id: number; event_type: string; from_status: string | null; to_status: string | null; amount: number | null; created_at: string; data: Record<string, unknown> };
 type Pay = { id: string; status: string; method_code: string; amount: number; currency: string; transaction_ref: string | null; rejection_reason: string | null; fee_snapshot?: Record<string, unknown>; created_at: string;
   payment_events?: Ev[]; payment_proofs?: { id: string; mime: string; uploaded_at: string }[]; refunds?: { id: string; amount: number; reason: string; created_at: string }[] };
+type CustomAnswer = { id: string; label: string; type: string; answer: unknown };
+
+function customAnswers(snapshot: unknown): CustomAnswer[] {
+  if (typeof snapshot !== "object" || snapshot === null || Array.isArray(snapshot)) return [];
+  const raw = (snapshot as Record<string, unknown>).custom_answers;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((value): value is CustomAnswer =>
+    typeof value === "object" && value !== null && !Array.isArray(value) &&
+    typeof (value as Record<string, unknown>).id === "string" &&
+    typeof (value as Record<string, unknown>).label === "string" &&
+    typeof (value as Record<string, unknown>).type === "string" &&
+    "answer" in value,
+  );
+}
+
+function formatAnswer(answer: unknown): string {
+  if (Array.isArray(answer)) return answer.map((value) => String(value)).join(", ");
+  if (typeof answer === "string" || typeof answer === "number" || typeof answer === "boolean") return String(answer);
+  return "";
+}
 
 export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SP }) {
   const a = await requirePageAccess("participants.read");
@@ -22,6 +42,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const d = await registrationDetail(id, canPay);
   if (!d) notFound();
   const { reg, history, attendance } = d; const p = reg.participants; const pays = d.payments as unknown as Pay[];
+  const answers = customAnswers(reg.details_snapshot);
   const back = `/admin/participants/${id}`;
   const contactKeys: TemplateKey[] = reg.status === "confirmed" ? ["registration_approved", "event_reminder", "event_day", "post_event_thanks"] : ["registration_ack", "payment_ack"];
   const wa = can(a.role, "participants.write") ? await Promise.all(contactKeys.map(async (k) => [k, await whatsappLink(k, id)] as const)) : [];
@@ -37,12 +58,12 @@ export default async function Page({ params, searchParams }: { params: Promise<{
               <input type="hidden" name="regId" value={id} /><input type="hidden" name="participantId" value={p.id} />
               {([["full_name", "Full name"], ["email", "Email"], ["mobile", "Mobile"], ["whatsapp", "WhatsApp"], ["organization", "Organization"], ["designation", "Designation"], ["department", "Department / industry"], ["city", "City"]] as const).map(([k, l]) => (
                 <label key={k} className="text-sm">{l}<input name={k} type={k === "email" ? "email" : "text"} defaultValue={p[k] ?? ""} className={`${field} mt-1`} /></label>))}
-              <label className="text-sm">Participant category<select name="category" defaultValue={reg.category} className={`${field} mt-1`}>{CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</select></label>
+              <label className="text-sm">Participant category<select name="category" defaultValue={reg.category} className={`${field} mt-1`}>{ALL_CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</select></label>
               <label className="text-sm">Previous Influencia attendance<select name="previous_participation" defaultValue={reg.previous_participation ? "yes" : "no"} className={`${field} mt-1`}><option value="no">No</option><option value="yes">Yes</option></select></label>
               <div className="sm:col-span-2"><button className={btn}>Save changes</button></div>
             </form>
           ) : <dl className="space-y-1 text-sm">{Object.entries({ Email: p.email, Mobile: p.mobile, Organization: p.organization, City: p.city }).map(([k, v]) => <div key={k}><dt className="inline text-charcoal/60">{k}: </dt><dd className="inline">{v as string}</dd></div>)}</dl>}
-          <p className="mt-4 text-sm text-charcoal/70">Category: {CATEGORIES.find((c) => c.value === reg.category)?.label} · Previous participant: {reg.previous_participation ? "Yes" : "No"} · Registered {when(reg.created_at)}</p>
+          <p className="mt-4 text-sm text-charcoal/70">Category: {ALL_CATEGORIES.find((c) => c.value === reg.category)?.label} · Previous participant: {reg.previous_participation ? "Yes" : "No"} · Registered {when(reg.created_at)}</p>
           <p className="mt-1 text-sm text-charcoal/70">Attendance: {attendance ? `Checked in ${when(attendance.checked_in_at)} (${attendance.method})` : "Not checked in"}</p>
         </Card>
 
@@ -59,6 +80,19 @@ export default async function Page({ params, searchParams }: { params: Promise<{
               <button className={btnGhost}>Apply</button></form>
           </Card>)}
       </div>
+
+      {answers.length > 0 && (
+        <Card title="Additional answers" className="mt-6">
+          <dl className="space-y-4">
+            {answers.map((item) => (
+              <div key={item.id}>
+                <dt className="text-sm font-medium">{item.label}</dt>
+                <dd className="mt-1 whitespace-pre-wrap text-sm text-charcoal/80">{formatAnswer(item.answer)}</dd>
+              </div>
+            ))}
+          </dl>
+        </Card>
+      )}
 
       {can(a.role, "participants.write") && (
         <Card title="Contact participant" className="mt-6">

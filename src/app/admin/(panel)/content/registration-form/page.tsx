@@ -3,6 +3,7 @@ import { btn, Card, field, Flash, PageTitle, type SP } from "@/components/admin/
 import { saveRegistrationForm } from "@/modules/content/actions";
 import { getRegistrationFormConfig } from "@/modules/content/queries";
 import { REGISTRATION_FORM_FIELDS } from "@/modules/registration/form-config";
+import { CustomRegistrationQuestions } from "@/components/admin/CustomRegistrationQuestions";
 
 export default async function Page({ searchParams }: { searchParams: SP }) {
   await requirePageAccess("content.manage");
@@ -13,7 +14,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
       <PageTitle>Reserve Your Seat</PageTitle>
       <Flash ok={sp.ok} err={sp.err} />
       <p className="mb-4 text-sm text-charcoal/70">
-        Edit the public registration copy and built-in fields. Name, email, mobile, category, and privacy consent stay required; the legal consent links cannot be removed.
+        Edit the public registration copy, built-in fields, and custom questions. Name, email, mobile, category, and privacy consent stay required; the five participant categories and legal consent links cannot be changed.
       </p>
       <Card>
         <form action={saveRegistrationForm} className="space-y-6">
@@ -41,6 +42,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
               })}
             </div>
           </div>
+          <CustomRegistrationQuestions initialFields={config.customFields} />
           <button className={btn}>Save registration form</button>
         </form>
       </Card>

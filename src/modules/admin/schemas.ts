@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isValidUpiId } from "@/modules/payments/upi";
+import { ALL_CATEGORIES } from "@/modules/registration/categories";
 import { clean } from "@/modules/registration/schemas";
 
 /** datetime-local values are entered in IST (the event timezone). Empty -> null. */
@@ -69,6 +70,6 @@ export const participantDeletionSchema = z.object({
 });
 
 export const registrationAnswerEditSchema = z.object({
-  category: z.enum(["entrepreneur", "corporate_professional", "college_faculty", "student", "business_owner", "manager_leader", "general_public"]),
+  category: z.enum(ALL_CATEGORIES.map((category) => category.value) as [string, ...string[]]),
   previous_participation: z.enum(["yes", "no"]).transform((value) => value === "yes"),
 });

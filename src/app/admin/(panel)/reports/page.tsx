@@ -2,7 +2,7 @@ import { requirePageAccess } from "@/lib/auth";
 import { can } from "@/lib/rbac";
 import { dashboard, resolveEdition } from "@/modules/admin/queries";
 import { Card, EditionSwitcher, PageTitle, btnGhost, money, Td, Th, type SP } from "@/components/admin/ui";
-import { CATEGORIES } from "@/modules/registration/schemas";
+import { ALL_CATEGORIES } from "@/modules/registration/categories";
 
 export default async function Page({ searchParams }: { searchParams: SP }) {
   const a = await requirePageAccess(["reports.registration", "reports.finance"]);
@@ -21,7 +21,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
             <tr className="border-t font-semibold"><Td>Total</Td><Td className="text-right">{d.reg.total}</Td></tr></tbody></table>
         </Card>
         <Card title="Category-wise" className="mb-6">
-          <table className="w-full max-w-md text-sm"><tbody>{CATEGORIES.map((c) => <tr key={c.value}><Td>{c.label}</Td><Td className="text-right">{d.reg.byCategory[c.value] ?? 0}</Td></tr>)}</tbody></table>
+          <table className="w-full max-w-md text-sm"><tbody>{ALL_CATEGORIES.map((c) => <tr key={c.value}><Td>{c.label}</Td><Td className="text-right">{d.reg.byCategory[c.value] ?? 0}</Td></tr>)}</tbody></table>
         </Card>
         <Card title="Attendance & certificates" className="mb-6"><p className="mb-3 text-sm">{d.reg.checkedIn} checked in of {d.reg.confirmed} confirmed ({d.reg.attendanceRate}%).</p><p className="flex gap-3">{can(a.role, "attendance.manage") && <a className={btnGhost} href={`/admin/export/attendance${base}`}>Attendance CSV</a>}{can(a.role, "certificates.manage") && <a className={btnGhost} href={`/admin/export/certificates${base}`}>Certificates CSV</a>}</p></Card>
       </>}

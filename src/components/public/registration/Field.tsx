@@ -5,7 +5,7 @@ export function Field({ label, name, errors, children, hint }: { label: string; 
     <div>
       <label htmlFor={name} className="mb-1.5 block text-sm font-medium text-charcoal">{label}</label>
       {children}
-      {hint && !errors?.length && <p className="mt-1 text-xs text-charcoal/70">{hint}</p>}
+      {hint && !errors?.length && <p id={`${name}-hint`} className="mt-1 text-xs text-charcoal/70">{hint}</p>}
       {errors?.length ? <p id={`${name}-err`} role="alert" className="mt-1 text-sm text-crimson">{errors[0]}</p> : null}
     </div>
   );

@@ -1,5 +1,5 @@
 import { DEFAULT_REGISTRATION_FORM_CONFIG, type RegistrationFormConfig } from "./form-config";
-import { createRegistrationSchema, normalizePhone, statusLookupSchema, type RegistrationInput } from "./schemas";
+import { createRegistrationSchema, normalizePhone, statusLookupSchema } from "./schemas";
 
 export type RegistrationErrorCode =
   | "validation" | "registration_closed" | "deadline_passed" | "duplicate_registration"
@@ -30,7 +30,7 @@ export async function registerParticipant(
 ): Promise<RegisterResult> {
   const parsed = createRegistrationSchema(config).safeParse(raw);
   if (!parsed.success) return { ok: false, code: "validation", fieldErrors: parsed.error.flatten().fieldErrors as Record<string, string[]> };
-  const input: RegistrationInput = parsed.data;
+  const input = parsed.data;
 
   const a = await repo.getAvailability(editionCode);
   if (!a) return { ok: false, code: "edition_not_found" };
@@ -40,8 +40,14 @@ export async function registerParticipant(
 
   const { website: _hp, consent: _c, ...rest } = input;
   void _hp; void _c;
+  const customAnswers = config.customFields.flatMap((field) => {
+    const answer = (input as Record<string, unknown>)[`custom_${field.id}`];
+    if (answer === undefined || answer === "" || (Array.isArray(answer) && answer.length === 0)) return [];
+    return [{ id: field.id, label: field.label, type: field.type, answer }];
+  });
   const data = {
-    ...rest,
+    ...Object.fromEntries(Object.entries(rest).filter(([key]) => !key.startsWith("custom_"))),
+    custom_answers: customAnswers,
     whatsapp: rest.whatsapp || null,
     organization: rest.organization || null,
     designation: rest.designation || null,
