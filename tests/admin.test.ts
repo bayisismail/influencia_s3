@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { summarizePayments, summarizeRegistrations } from "@/modules/admin/stats";
 import { csvCell, toCsv } from "@/modules/admin/csv";
-import { adminUserSchema, editionSettingsSchema, isoToIstInput, istToIso, paymentSettingsSchema } from "@/modules/admin/schemas";
+import { adminUserSchema, editionSettingsSchema, isoToIstInput, istToIso, participantDeletionSchema, paymentSettingsSchema } from "@/modules/admin/schemas";
 import { can, PERMISSIONS, ROLE_PERMISSIONS } from "@/lib/rbac";
 
 describe("dashboard stats", () => {
@@ -70,6 +70,15 @@ describe("settings validation", () => {
     expect(adminUserSchema.parse(base).email).toBe("a@x.com");
     expect(adminUserSchema.safeParse({ ...base, password: "short" }).success).toBe(false);
     expect(adminUserSchema.safeParse({ ...base, role: "root" }).success).toBe(false);
+  });
+});
+
+describe("participant deletion confirmation", () => {
+  const valid = { participantId: "123e4567-e89b-12d3-a456-426614174000", confirmationEmail: "person@example.test", confirmation: "DELETE" };
+  it("requires a valid participant, matching email shape, and exact confirmation phrase", () => {
+    expect(participantDeletionSchema.safeParse(valid).success).toBe(true);
+    expect(participantDeletionSchema.safeParse({ ...valid, confirmation: "delete" }).success).toBe(false);
+    expect(participantDeletionSchema.safeParse({ ...valid, participantId: "invalid" }).success).toBe(false);
   });
 });
 

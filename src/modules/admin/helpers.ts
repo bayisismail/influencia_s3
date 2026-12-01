@@ -29,6 +29,12 @@ export const errMsg = (e: unknown) => {
     edition_not_found: "That edition no longer exists.", edition_confirmation_mismatch: "Type the edition code exactly to confirm deletion.",
     edition_not_deletable: "Only closed, unfeatured draft editions can be deleted.", edition_in_use: "This edition has registrations or linked media/content and cannot be deleted.",
     edition_delete_migration_missing: "Edition deletion is not configured in the database. Ask the Supabase project owner to apply migration 0020_delete_unused_edition.sql, then retry.",
+    participant_confirmation_mismatch: "The confirmation email does not match this participant.",
+    participant_not_found: "This participant no longer exists.",
+    participant_delete_migration_missing: "Permanent participant deletion is not configured in the database. Ask the Supabase project owner to apply migration 0021_permanent_participant_deletion.sql, then retry.",
+    participant_delete_invalid_plan: "The deletion preview was invalid. No participant records were deleted.",
+    participant_files_delete_failed: "Some linked files could not be removed. Participant records are still intact; ask the Supabase project owner to check Storage before retrying.",
+    participant_delete_database_failed_files_removed: "The participant records were not deleted after linked files were removed. Contact the Supabase project owner before retrying.",
   };
   return Object.entries(known).find(([k]) => m.includes(k))?.[1] ?? "Something went wrong. Please try again.";
 };

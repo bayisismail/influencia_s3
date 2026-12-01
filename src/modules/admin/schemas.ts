@@ -62,6 +62,12 @@ export const participantEditSchema = z.object({
   organization: txt(160), designation: txt(120), department: txt(120), city: txt(80),
 });
 
+export const participantDeletionSchema = z.object({
+  participantId: z.string().uuid(),
+  confirmationEmail: z.string().trim().pipe(z.email().max(200)),
+  confirmation: z.literal("DELETE"),
+});
+
 export const registrationAnswerEditSchema = z.object({
   category: z.enum(["entrepreneur", "corporate_professional", "college_faculty", "student", "business_owner", "manager_leader", "general_public"]),
   previous_participation: z.enum(["yes", "no"]).transform((value) => value === "yes"),

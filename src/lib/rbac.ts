@@ -2,7 +2,7 @@ export const ROLES = ["super_admin", "registration_admin", "finance_admin"] as c
 export type Role = (typeof ROLES)[number];
 
 export const PERMISSIONS = [
-  "participants.read", "participants.write", "registrations.review",
+  "participants.read", "participants.write", "participants.delete", "registrations.review",
   "attendance.manage", "payments.read", "payments.verify", "payments.refund",
   "payments.configure", "reports.registration", "reports.finance",
   "content.manage", "media.manage", "events.manage", "settings.manage",
