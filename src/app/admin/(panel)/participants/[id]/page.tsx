@@ -4,6 +4,7 @@ import { can } from "@/lib/rbac";
 import { registrationDetail } from "@/modules/admin/queries";
 import { approveRegistration, changeRegistrationStatus, deleteParticipantPermanently, refundPayment, rejectPayment, removeRegistrationFromList, restoreRegistrationToList, reviewPayment, updateParticipant } from "@/modules/admin/actions";
 import { ProofButton } from "@/components/admin/ProofButton";
+import { WhatsAppLinkButton } from "@/components/admin/WhatsAppLinkButton";
 import { PaymentVerificationForm } from "@/components/admin/PaymentVerificationForm";
 import { Badge, btn, btnGhost, Card, field, Flash, money, PageTitle, when, type SP } from "@/components/admin/ui";
 import { ALL_CATEGORIES } from "@/modules/registration/categories";
@@ -122,7 +123,12 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         <Card title="Contact participant" className="mt-6">
           <ul className="space-y-2 text-sm">{wa.map(([k, link]) => (
             <li key={k} className="flex flex-wrap items-center gap-3"><span className="min-w-56">{TEMPLATE_LABELS[k]}</span>
-              {link && <a className={btnGhost} href={link} target="_blank" rel="noopener noreferrer">Open in WhatsApp</a>}
+              {link && <WhatsAppLinkButton
+                href={link}
+                opened={d.notifications.some((notification) =>
+                  notification.channel === "whatsapp_link" && notification.template_key === k && notification.status === "opened",
+                )}
+              />}
               <form action={resendNotification}><input type="hidden" name="id" value={id} /><input type="hidden" name="key" value={k} /><button className={btnGhost}>Send email</button></form></li>))}</ul>
           <p className="mt-3 text-xs text-charcoal/60">WhatsApp opens a click-to-chat with the message prepared; nothing is sent until you press send there. The official group link is only included for confirmed participants.</p>
         </Card>)}
