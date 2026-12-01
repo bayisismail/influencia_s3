@@ -54,8 +54,10 @@ export function PaymentPanel({ reference, contact, onStatusChange }: { reference
 
   const choose = (code: string) => start(async () => {
     const r = await selectPaymentMethod(reference, contact, code);
-    if (!r.ok) setNote(r.error === "payment_in_progress" ? "A payment is already being verified." : r.error === "fee_changed"
-      ? "Your scholarship amount changed. Refresh the payment details before continuing." : "That payment method isn’t available right now.");
+    if (!r.ok) setNote(r.detail === "immediate_payment_migration_missing"
+      ? "Immediate payment is not enabled in the database yet. Please contact the organizers."
+      : r.error === "payment_in_progress" ? "A payment is already being verified." : r.error === "fee_changed"
+        ? "Your scholarship amount changed. Refresh the payment details before continuing." : "That payment method isn’t available right now.");
     await reload();
   });
 
@@ -92,19 +94,21 @@ export function PaymentPanel({ reference, contact, onStatusChange }: { reference
       {participant.city && <div><dt className="text-charcoal/60">City</dt><dd>{participant.city}</dd></div>}
     </dl>
   );
-  if (!view.paymentReady && !p) return (
-    <Box title="Waiting for approval">
-      <p>Your registration details are below. The organizers will review your registration and set any scholarship before payment is opened.</p>
-      {details}
-    </Box>
-  );
-  if (view.registrationStatus === "confirmed") return <Box title="Seat confirmed"><p>Your seat is confirmed. See you on the day.</p><TicketPanel reference={reference} contact={contact} /></Box>;
+  const paymentSummary = p && ["verified", "partially_refunded", "refunded"].includes(p.status) ? (
+    <dl className="mt-4 space-y-1 rounded-xl bg-white/70 p-4 text-sm">
+      <div className="flex justify-between gap-4"><dt>Total after scholarship</dt><dd className="font-medium">{formatMoney(p.netAmountDue, p.currency)}</dd></div>
+      <div className="flex justify-between gap-4"><dt>Payment received</dt><dd className="font-medium">{formatMoney(p.amount, p.currency)}</dd></div>
+      {view.scholarshipAmount > 0 && <div className="flex justify-between gap-4"><dt>Scholarship applied</dt><dd className="font-medium">{formatMoney(view.scholarshipAmount, p.currency)}</dd></div>}
+      {view.scholarshipCreditDue > 0 && <div className="flex justify-between gap-4 text-crimson"><dt>Credit / refund due</dt><dd className="font-semibold">{formatMoney(view.scholarshipCreditDue, p.currency)}</dd></div>}
+    </dl>
+  ) : null;
+  if (view.registrationStatus === "confirmed") return <Box title="Seat confirmed"><p>Your seat is confirmed. See you on the day.</p>{paymentSummary}<TicketPanel reference={reference} contact={contact} /></Box>;
   if (p && ["proof_submitted", "under_verification"].includes(p.status))
     return <Box title="Payment submitted"><p>Your payment details are with our team for verification. Your seat is confirmed only after verification and organizer approval. Check progress any time on the Registration Status page.</p></Box>;
   if (p && ["verified"].includes(p.status))
-    return <Box title="Payment verified"><p>Thank you. Your payment is verified. The organizers will now approve your seat and you’ll be notified.</p></Box>;
+    return <Box title="Payment verified"><p>Thank you. Your payment is verified. The organizers will now approve your seat and you’ll be notified.</p>{paymentSummary}</Box>;
   if (p && ["refunded", "partially_refunded"].includes(p.status))
-    return <Box title="Payment refunded"><p>A refund has been recorded for this registration. Contact the team for details.</p></Box>;
+    return <Box title="Payment refunded"><p>A refund has been recorded for this registration. Contact the team for details.</p>{paymentSummary}</Box>;
 
   if (view.methods.length > 0 && view.methods.every((m) => m.amount === 0))
     return <Box title="Scholarship applied"><p>Your scholarship covers the registration fee, so no payment is due. The organizers can now verify your registration.</p>{details}</Box>;

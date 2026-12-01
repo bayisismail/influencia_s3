@@ -1,18 +1,19 @@
 import crypto from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { applyScholarship, computeFee } from "@/modules/payments/fees";
+import { paymentBaseDue } from "@/modules/payments/snapshot";
 import { validateProof, MAX_PROOF_BYTES } from "@/modules/payments/upload";
 import { buildUpiUri, isValidUpiId } from "@/modules/payments/upi";
 import { createOrder, verifyCheckoutSignature, verifyWebhookSignature } from "@/modules/payments/razorpay";
 import {
   adminRecordRefund, adminRejectPayment, adminVerifyPayment, choosePayment, confirmRazorpay, getPaymentView, handleRazorpayWebhook,
-  PermissionError, startRazorpay, submitProof, type Deps, type MethodSetting, type PaymentRepository, type PaymentRow,
+  PermissionError, startRazorpay, submitProof, type AuditEntry, type Deps, type MethodSetting, type PaymentRepository, type PaymentRow,
 } from "@/modules/payments/service";
 import type { StatusRecord } from "@/modules/registration/service";
 
 const rec: StatusRecord = { registrationId: "r1", editionId: "e1", reference: "INF3-ABC234", status: "payment_pending", fullName: "T P",
   email: "t@example.com", mobile: "+919876543210", whatsapp: null, organization: null, designation: null, city: null,
-  editionTitle: "E3", eventDate: null, venueName: null, venueCity: null, whatsappGroupUrl: null, paymentStatus: null, scholarshipAmount: 0, paymentReady: true };
+  editionTitle: "E3", eventDate: null, venueName: null, venueCity: null, whatsappGroupUrl: null, paymentStatus: null, scholarshipAmount: 0, scholarshipCreditDue: 0 };
 const creds = { reference: "INF3-ABC234", contact: "t@example.com" };
 const upi: MethodSetting = { code: "upi", label: "UPI", provider: "manual", feeAmount: 1000, currency: "INR", discounts: [], deadline: null, version: 1,
   config: { upi_id: "x@upi", instructions: "Pay", secret_internal_note: "DO NOT LEAK" } };
@@ -21,8 +22,9 @@ const rzp: MethodSetting = { ...upi, code: "razorpay", label: "Razorpay", provid
 function repo(methods: MethodSetting[] = [upi, rzp]) {
   const calls: string[] = [];
   const payments = new Map<string, PaymentRow>();
-  const r: PaymentRepository & { calls: string[]; payments: Map<string, PaymentRow>; webhooks: Set<string> } = {
-    calls, payments, webhooks: new Set(),
+  const audits: AuditEntry[] = [];
+  const r: PaymentRepository & { calls: string[]; payments: Map<string, PaymentRow>; webhooks: Set<string>; audits: AuditEntry[] } = {
+    calls, payments, webhooks: new Set(), audits,
     listMethods: async () => methods,
     getLivePayment: async (rid) => [...payments.values()].find((p) => p.registrationId === rid && p.status !== "failed") ?? null,
     getPayment: async (id) => payments.get(id) ?? null,
@@ -32,8 +34,11 @@ function repo(methods: MethodSetting[] = [upi, rzp]) {
     submitProof: async (id, ref, f) => { calls.push(`proof:${ref}:${f?.mime ?? "none"}`); payments.get(id)!.status = "proof_submitted"; },
     applyGateway: async (o, gp, a, s) => { calls.push(`gw:${o}:${gp}:${a}:${s}`); },
     recordWebhook: async (_p, id) => { if (r.webhooks.has(id)) return false; r.webhooks.add(id); return true; },
-    startReview: async () => {}, verify: async (id) => { calls.push(`verify:${id}`); }, reject: async (id, _a, why) => { calls.push(`reject:${id}:${why}`); },
-    refund: async (id, _a, amt) => { calls.push(`refund:${id}:${amt}`); }, audit: async (e) => { calls.push(`audit:${e.action}`); },
+    startReview: async () => {}, verifyWithScholarship: async (id, _actor, scholarshipAmount) => {
+      calls.push(`verify:${id}:${scholarshipAmount}`);
+      return { scholarshipAmount, creditDue: scholarshipAmount > 0 ? 125 : 0, verifiedNow: true };
+    }, reject: async (id, _a, why) => { calls.push(`reject:${id}:${why}`); },
+    refund: async (id, _a, amt) => { calls.push(`refund:${id}:${amt}`); }, audit: async (e) => { calls.push(`audit:${e.action}`); audits.push(e); },
   };
   return r;
 }
@@ -56,6 +61,10 @@ describe("fees", () => {
   it("deducts a scholarship from the discounted fee without going below zero", () => {
     expect(applyScholarship(800, 250)).toEqual({ final: 550, applied: 250 });
     expect(applyScholarship(800, 1000)).toEqual({ final: 0, applied: 800 });
+  });
+  it("recovers the original due from legacy snapshots and prefers the explicit base_due", () => {
+    expect(paymentBaseDue({ final: 750, discounts: [{ label: "Scholarship award", type: "fixed", value: 250 }] }, 750)).toBe(1000);
+    expect(paymentBaseDue({ base_due: 1200, final: 950 }, 950)).toBe(1200);
   });
 });
 
@@ -115,13 +124,15 @@ describe("public payment flow", () => {
     const r = await getPaymentView(creds, deps(repo([])));
     expect(r).toMatchObject({ ok: true, view: { methods: [] } });
   });
-  it("shows participant details and holds payment options until admin approval", async () => {
+  it("makes payment available immediately even when a legacy payment_ready value is false", async () => {
     const pending = { ...rec, paymentReady: false };
-    const d = { ...deps(repo()), reg: { findForStatus: async () => pending } };
+    const p = repo();
+    const d = { ...deps(p), reg: { findForStatus: async () => pending } };
     expect(await getPaymentView(creds, d)).toMatchObject({
-      ok: true, view: { paymentReady: false, participant: { fullName: "T P", email: "t@example.com" }, methods: [] },
+      ok: true, view: { participant: { fullName: "T P", email: "t@example.com" }, methods: [{ code: "upi" }] },
     });
-    expect(await choosePayment(creds, "upi", d)).toMatchObject({ ok: false, error: "approval_pending" });
+    expect(await choosePayment(creds, "upi", d)).toMatchObject({ ok: true });
+    expect(p.calls).toEqual(["create:upi:1000"]);
   });
   it("rejects wrong credentials without touching payments", async () => {
     const p = repo(); const d: Deps = { ...deps(p), reg: { findForStatus: async () => rec } };
@@ -207,18 +218,19 @@ describe("admin permissions", () => {
   const reg = { id: "a1", role: "registration_admin" as const }, fin = { id: "f1", role: "finance_admin" as const }, sup = { id: "s1", role: "super_admin" as const };
   it("registration admin cannot verify, reject or refund", async () => {
     const p = repo();
-    await expect(adminVerifyPayment(reg, "p1", p)).rejects.toBeInstanceOf(PermissionError);
+    await expect(adminVerifyPayment(reg, "p1", 0, p)).rejects.toBeInstanceOf(PermissionError);
     await expect(adminRejectPayment(reg, "p1", "reason here", p)).rejects.toBeInstanceOf(PermissionError);
     await expect(adminRecordRefund(reg, "p1", 10, "x", p)).rejects.toBeInstanceOf(PermissionError);
     expect(p.calls).toEqual([]);
   });
   it("finance admin can verify, reject (with reason) and refund, each audited", async () => {
     const p = repo();
-    await adminVerifyPayment(fin, "p1", p); await adminRejectPayment(fin, "p2", "UTR not found", p); await adminRecordRefund(fin, "p1", 100, "dup", p);
-    expect(p.calls).toEqual(["verify:p1", "audit:payment.verified", "reject:p2:UTR not found", "audit:payment.rejected", "refund:p1:100", "audit:payment.refund_recorded"]);
+    await adminVerifyPayment(fin, "p1", 250, p); await adminRejectPayment(fin, "p2", "UTR not found", p); await adminRecordRefund(fin, "p1", 100, "dup", p);
+    expect(p.calls).toEqual(["verify:p1:250", "audit:payment.verified", "reject:p2:UTR not found", "audit:payment.rejected", "refund:p1:100", "audit:payment.refund_recorded"]);
+    expect(p.audits[0].after).toEqual({ scholarship_amount: 250, scholarship_credit_due: 125 });
     await expect(adminRejectPayment(fin, "p2", " ", p)).rejects.toThrow("reason_required");
   });
-  it("super admin can verify", async () => { const p = repo(); await adminVerifyPayment(sup, "p1", p); expect(p.calls[0]).toBe("verify:p1"); });
+  it("super admin can verify", async () => { const p = repo(); await adminVerifyPayment(sup, "p1", 0, p); expect(p.calls[0]).toBe("verify:p1:0"); });
 });
 
 import { adminCanReject, adminCanVerify, isOfflineMethod } from "@/modules/payments/rules";

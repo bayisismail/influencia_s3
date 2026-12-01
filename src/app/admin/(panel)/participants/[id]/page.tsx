@@ -2,17 +2,15 @@ import { notFound } from "next/navigation";
 import { requirePageAccess } from "@/lib/auth";
 import { can } from "@/lib/rbac";
 import { registrationDetail } from "@/modules/admin/queries";
-import { approveRegistration, changeRegistrationStatus, deleteParticipantPermanently, refundPayment, rejectPayment, reviewPayment, updateParticipant, verifyPayment } from "@/modules/admin/actions";
+import { approveRegistration, changeRegistrationStatus, deleteParticipantPermanently, refundPayment, rejectPayment, reviewPayment, updateParticipant } from "@/modules/admin/actions";
 import { ProofButton } from "@/components/admin/ProofButton";
-import { ScholarshipForm } from "@/components/admin/ScholarshipForm";
+import { PaymentVerificationForm } from "@/components/admin/PaymentVerificationForm";
 import { Badge, btn, btnGhost, Card, field, Flash, money, PageTitle, when, type SP } from "@/components/admin/ui";
 import { ALL_CATEGORIES } from "@/modules/registration/categories";
 import { whatsappLink } from "@/modules/notifications/service";
 import { TEMPLATE_LABELS, type TemplateKey } from "@/modules/notifications/templates";
 import { resendNotification } from "@/modules/ops/actions";
-import { razorpayConfigured } from "@/lib/env";
-import { computeFee } from "@/modules/payments/fees";
-import { supabasePaymentRepository as payRepo } from "@/modules/payments/repository";
+import { paymentBaseDue } from "@/modules/payments/snapshot";
 import { adminCanReject, adminCanVerify } from "@/modules/payments/rules";
 
 type Ev = { id: number; event_type: string; from_status: string | null; to_status: string | null; amount: number | null; created_at: string; data: Record<string, unknown> };
@@ -52,14 +50,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const wa = can(a.role, "participants.write") ? await Promise.all(contactKeys.map(async (k) => [k, await whatsappLink(k, id)] as const)) : [];
   const canReview = can(a.role, "registrations.review"), canVerify = can(a.role, "payments.verify"), canRefund = can(a.role, "payments.refund");
   const scholarshipAmount = Number(reg.scholarship_amount ?? 0);
-  const feeSettings = canReview ? await payRepo.listMethods(reg.edition_id) : [];
-  const now = new Date();
-  const feeOptions = feeSettings
-    .filter((method) => (method.provider === "razorpay" ? razorpayConfigured() : true))
-    .filter((method) => !method.deadline || now <= new Date(method.deadline))
-    .map((method) => ({ code: method.code, label: method.label, amount: computeFee(method.feeAmount, method.discounts, method.currency, now).final, currency: method.currency }));
-  const scholarshipLocked = ["confirmed", "rejected", "cancelled"].includes(reg.status) ||
-    (d.payments as { status: string }[]).some((payment) => !["failed", "rejected"].includes(payment.status));
+  const scholarshipCreditDue = Number(reg.scholarship_credit_amount ?? 0);
   return (
     <>
       <PageTitle actions={<Badge value={reg.status} />}>{p.full_name} <span className="text-lg text-charcoal/60">· {reg.reference}</span></PageTitle>
@@ -85,7 +76,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
             <form action={approveRegistration} className="mt-4 space-y-3 border-t border-charcoal/10 pt-4"><input type="hidden" name="id" value={id} />
               <button className={btn} disabled={reg.status === "confirmed"}>Approve &amp; confirm seat</button>
               {a.role === "super_admin" && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="override" /> Override missing payment verification (audited)</label>}
-              <p className="text-xs text-charcoal/60">Payment must be verified unless the saved scholarship covers the full fee. Seats are allocated in a locked transaction; approval fails if capacity is full and the waiting list is off.</p>
+              <p className="text-xs text-charcoal/60">Payment must be verified unless the recorded scholarship covers the full fee. Seats are allocated in a locked transaction; approval fails if capacity is full and the waiting list is off.</p>
             </form>
             <form action={changeRegistrationStatus} className="mt-5 grid gap-3 border-t border-charcoal/10 pt-4">
               <input type="hidden" name="id" value={id} />
@@ -149,6 +140,8 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       </section>
 
       <Card title="Payments" className="mt-6">
+        {canPay && scholarshipAmount > 0 && <p className="mb-3 text-sm">Scholarship applied: <strong>{money(scholarshipAmount, pays[0]?.currency ?? "INR")}</strong></p>}
+        {canPay && scholarshipCreditDue > 0 && <p className="mb-3 text-sm text-crimson">Credit / refund due: <strong>{money(scholarshipCreditDue, pays[0]?.currency ?? "INR")}</strong>. This is not recorded as refunded until a refund is processed.</p>}
         {!canPay ? <ul className="text-sm">{(d.payments as { id: string; status: string }[]).map((x) => <li key={x.id}><Badge value={x.status} /></li>)}{d.payments.length === 0 && <li>No payment yet.</li>}</ul> :
           pays.length === 0 ? <p className="text-sm text-charcoal/60">No payment started.</p> :
           <div className="space-y-6">{pays.map((x) => (
@@ -158,11 +151,15 @@ export default async function Page({ params, searchParams }: { params: Promise<{
               {x.rejection_reason && <p className="mt-1 text-sm text-red-700">Rejected: {x.rejection_reason}</p>}
               {x.fee_snapshot && <p className="mt-1 text-xs text-charcoal/60">Fee snapshot: base {String(x.fee_snapshot.base_fee)}{Number(x.fee_snapshot.scholarship_amount) > 0 ? ` · scholarship ${money(Number(x.fee_snapshot.scholarship_amount), x.currency)}` : ""} → {String(x.fee_snapshot.final)} (settings v{String(x.fee_snapshot.settings_version)})</p>}
               <p className="mt-2 flex flex-wrap gap-4">{(x.payment_proofs ?? []).map((pr, i) => <ProofButton key={pr.id} id={pr.id} label={`View proof ${i + 1} (${pr.mime.split("/")[1]})`} />)}</p>
-              {canVerify && adminCanVerify(x.status, x.method_code) && (
+              {canVerify && (adminCanVerify(x.status, x.method_code) || ["verified", "partially_refunded"].includes(x.status)) && (
                 <div className="mt-4 grid gap-3 lg:grid-cols-2">
-                  <div className="flex flex-wrap gap-2">
-                    {x.status === "proof_submitted" && <form action={reviewPayment}><input type="hidden" name="paymentId" value={x.id} /><input type="hidden" name="back" value={back} /><button className={btnGhost}>Start review</button></form>}
-                    <form action={verifyPayment}><input type="hidden" name="paymentId" value={x.id} /><input type="hidden" name="back" value={back} /><button className={btn}>{x.status === "pending" ? "Record payment received" : "Verify payment"}</button></form></div>
+                  <div className="space-y-2">
+                    {adminCanVerify(x.status, x.method_code) && <div className="flex flex-wrap gap-2">
+                      {x.status === "proof_submitted" && <form action={reviewPayment}><input type="hidden" name="paymentId" value={x.id} /><input type="hidden" name="back" value={back} /><button className={btnGhost}>Start review</button></form>}
+                    </div>}
+                    <PaymentVerificationForm paymentId={x.id} back={back} baseAmount={paymentBaseDue(x.fee_snapshot, Number(x.amount))} paymentAmount={Number(x.amount)}
+                      scholarshipAmount={scholarshipAmount} currency={x.currency} alreadyVerified={["verified", "partially_refunded"].includes(x.status)} />
+                  </div>
                   {adminCanReject(x.status) && <form action={rejectPayment} className="flex gap-2"><input type="hidden" name="paymentId" value={x.id} /><input type="hidden" name="back" value={back} /><input name="reason" required minLength={3} placeholder="Rejection reason" className={field} /><button className={btnGhost}>Reject</button></form>}
                 </div>)}
               {canRefund && ["verified", "partially_refunded"].includes(x.status) && (
@@ -172,7 +169,6 @@ export default async function Page({ params, searchParams }: { params: Promise<{
               <details className="mt-3 text-sm"><summary className="cursor-pointer text-charcoal/70">Transaction history ({x.payment_events?.length ?? 0})</summary>
                 <ol className="mt-2 space-y-1">{(x.payment_events ?? []).map((e) => <li key={e.id}>{when(e.created_at)} — {e.event_type.replace(/_/g, " ")}{e.to_status ? ` → ${e.to_status.replace(/_/g, " ")}` : ""}</li>)}</ol></details>
             </div>))}</div>}
-        {canReview && <ScholarshipForm registrationId={id} scholarshipAmount={scholarshipAmount} feeOptions={feeOptions} locked={scholarshipLocked} />}
       </Card>
 
       <Card title="Registration history" className="mt-6">
