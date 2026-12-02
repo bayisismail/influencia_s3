@@ -6,7 +6,7 @@ import { canRenderName, generateCertificatesPdf, pdfSafe } from "@/modules/certi
 import { generateETicketPdf } from "@/modules/registration/ticket-pdf";
 import { DEFAULTS, TEMPLATE_KEYS, escapeHtml, renderTemplate, textToHtml } from "@/modules/notifications/templates";
 import { emailConfigured, sendEmail } from "@/modules/notifications/email";
-import { bulkSchema, certificateTemplateSchema, notificationTemplateSchema } from "@/modules/ops/schemas";
+import { bulkSchema, certificateTemplateSchema, notificationAutomationSchema, notificationTemplateSchema } from "@/modules/ops/schemas";
 
 const SECRET = "x".repeat(40);
 const R = "3f2a9c1e-5b7d-4e8a-9c3f-1a2b3c4d5e6f", E = "a1b2c3d4-0000-4000-8000-000000000001";
@@ -84,20 +84,74 @@ describe("notification templates", () => {
 });
 
 describe("email provider", () => {
-  const env = { EMAIL_PROVIDER_API_KEY: "k", EMAIL_FROM: "Influencia <no-reply@example.test>" };
+  const env = {
+    GOOGLE_CLIENT_ID: "client-id",
+    GOOGLE_CLIENT_SECRET: "client-secret",
+    GOOGLE_REFRESH_TOKEN: "refresh-token",
+    EMAIL_FROM: "Influencia <no-reply@example.test>",
+  };
   const msg = { to: "a@b.co", subject: "s", text: "t", html: "<p>t</p>" };
   it("is a safe no-op when unconfigured", async () => { expect(emailConfigured({})).toBe(false); expect(await sendEmail(msg, {})).toEqual({ ok: false, error: "email_not_configured" }); });
-  it("sends via the provider API with a bearer key and reports failures without throwing", async () => {
-    let seen: { url: string; auth: string; body: { to: string[] } } | undefined;
-    const ok = (async (url: string, init: RequestInit) => { seen = { url, auth: (init.headers as Record<string, string>).Authorization, body: JSON.parse(init.body as string) }; return new Response("{}", { status: 200 }); }) as unknown as typeof fetch;
-    expect(await sendEmail(msg, env, ok)).toEqual({ ok: true }); expect(seen!.url).toContain("api.resend.com"); expect(seen!.auth).toBe("Bearer k"); expect(seen!.body.to).toEqual(["a@b.co"]);
-    expect(await sendEmail(msg, env, (async () => new Response("{}", { status: 422 })) as unknown as typeof fetch)).toEqual({ ok: false, error: "provider_422" });
-    expect(await sendEmail(msg, env, (async () => { throw new Error("x"); }) as unknown as typeof fetch)).toEqual({ ok: false, error: "network" });
+  it("refreshes OAuth credentials and sends a Gmail API message", async () => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+      calls.push({ url: String(url), init: init ?? {} });
+      return calls.length === 1
+        ? Response.json({ access_token: "access-token" })
+        : Response.json({ id: "gmail-message" });
+    }) as typeof fetch;
+    expect(await sendEmail({ ...msg, subject: "Hello – there" }, env, fetchImpl)).toEqual({ ok: true });
+    expect(calls.map((call) => call.url)).toEqual([
+      "https://oauth2.googleapis.com/token",
+      "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+    ]);
+    expect(new URLSearchParams(calls[0].init.body as string).get("refresh_token")).toBe("refresh-token");
+    expect((calls[1].init.headers as Record<string, string>).Authorization).toBe("Bearer access-token");
+    const raw = JSON.parse(calls[1].init.body as string).raw as string;
+    const mime = Buffer.from(raw.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8");
+    expect(mime).toContain("To: a@b.co");
+    expect(mime).toContain("Subject: =?UTF-8?B?");
+    expect(mime).toContain(Buffer.from(msg.text).toString("base64"));
+    expect(mime).toContain(Buffer.from(msg.html).toString("base64"));
+  });
+  it("reports OAuth/Gmail and network failures without throwing", async () => {
+    expect(await sendEmail(msg, env, (async () => new Response("{}", { status: 400 })) as typeof fetch))
+      .toEqual({ ok: false, error: "google_oauth_400" });
+    const gmailFailure = (async (_url: string | URL | Request) =>
+      _url.toString().includes("oauth2.googleapis.com")
+        ? Response.json({ access_token: "access-token" })
+        : new Response("{}", { status: 403 })) as typeof fetch;
+    expect(await sendEmail(msg, env, gmailFailure)).toEqual({ ok: false, error: "gmail_provider_403" });
+    expect(await sendEmail(msg, env, (async () => { throw new Error("x"); }) as typeof fetch))
+      .toEqual({ ok: false, error: "google_mail_network" });
     expect(await sendEmail({ ...msg, to: "not-an-email" }, env)).toEqual({ ok: false, error: "invalid_recipient" });
   });
 });
 
 describe("ops schemas", () => {
+  it("accepts unchecked schedule options as false and validates enabled checkboxes", () => {
+    const form = {
+      reminder_days_before: "1",
+      post_event_days_after: "1",
+      template_language: "en",
+      template_registration_ack: "registration_ack",
+      template_payment_ack: "payment_ack",
+      template_payment_rejected: "payment_rejected",
+      template_registration_approved: "registration_approved",
+      template_registration_rejected: "registration_rejected",
+      template_event_reminder: "event_reminder",
+      template_event_day: "event_day",
+      template_post_event_thanks: "post_event_thanks",
+    };
+    expect(notificationAutomationSchema.parse(form)).toMatchObject({
+      scheduled_enabled: false,
+      event_day_enabled: false,
+    });
+    expect(notificationAutomationSchema.parse({ ...form, scheduled_enabled: "on", event_day_enabled: "on" })).toMatchObject({
+      scheduled_enabled: true,
+      event_day_enabled: true,
+    });
+  });
   it("bulk send needs an explicit confirmation and a bulk-safe template", () => {
     expect(bulkSchema.safeParse({ key: "event_reminder", confirm: "on" }).success).toBe(true);
     expect(bulkSchema.safeParse({ key: "event_reminder" }).success).toBe(false);

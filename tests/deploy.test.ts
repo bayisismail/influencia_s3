@@ -18,10 +18,10 @@ describe("scripts/check-env.mjs", () => {
     expect(run({ ...GOOD, NEXT_PUBLIC_SITE_URL: "http://localhost:3000" }).status).toBe(1);
     expect(run({ ...GOOD, NEXT_PUBLIC_SITE_URL: "https://x.test/path/" }).status).toBe(1);
   });
-  it("flags secrets exposed with a NEXT_PUBLIC_ prefix and half-configured Razorpay / email", () => {
+  it("flags secrets exposed with a NEXT_PUBLIC_ prefix and half-configured Razorpay / Gmail", () => {
     expect(run({ ...GOOD, NEXT_PUBLIC_SERVICE_KEY: "oops" }).status).toBe(1);
     expect(run({ ...GOOD, RAZORPAY_KEY_ID: "rzp_test_a" }).status).toBe(1);
-    expect(run({ ...GOOD, EMAIL_PROVIDER_API_KEY: "k" }).status).toBe(1);
+    expect(run({ ...GOOD, GOOGLE_CLIENT_ID: "client-id" }).status).toBe(1);
   });
   it("warns (does not fail) about test Razorpay keys and non-required MFA in production", () => {
     const r = run({ ...GOOD, ADMIN_MFA: "optional", RAZORPAY_KEY_ID: "rzp_test_a", RAZORPAY_KEY_SECRET: "s", RAZORPAY_WEBHOOK_SECRET: "w" });

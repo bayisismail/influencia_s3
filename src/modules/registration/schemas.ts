@@ -114,6 +114,7 @@ export function createRegistrationSchema(config: RegistrationFormConfig) {
     ),
     previous_participation: z.preprocess((v) => v === "yes" || v === "true" || v === true, z.boolean()),
     consent: z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean().refine((v) => v, "You must accept the privacy policy to register")),
+    whatsapp_updates: z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean()),
     website: optionalText(0).optional(), // honeypot: must stay empty
     ...customFields,
   });

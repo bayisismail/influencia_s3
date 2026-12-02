@@ -152,6 +152,11 @@ export function RegistrationForm({ config }: { config: RegistrationFormConfig })
         {e("consent") && <p id="consent-err" role="alert" className="mt-1 text-sm text-crimson">{e("consent")![0]}</p>}
       </div>
 
+      <label className="flex items-start gap-3 text-sm">
+        <input type="checkbox" name="whatsapp_updates" className="mt-1 h-5 w-5 accent-crimson" />
+        <span>Optional: I agree to receive registration, payment, and event updates from Influencia on WhatsApp. I can opt out at any time.</span>
+      </label>
+
       <button type="submit" disabled={pending} className="rounded-full bg-crimson px-8 py-4 text-sm font-semibold uppercase tracking-[0.15em] text-white transition hover:bg-maroon disabled:opacity-60">
         {pending ? "Submitting…" : config.submitLabel}
       </button>

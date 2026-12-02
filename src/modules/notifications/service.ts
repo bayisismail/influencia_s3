@@ -2,20 +2,37 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { DEFAULTS, renderTemplate, textToHtml, type TemplateKey, type Vars } from "./templates";
 import { sendEmail } from "./email";
+import { getNotificationAutomationSettings } from "./settings";
+import { sendWhatsAppTemplate, type WhatsAppResult } from "./whatsapp";
+import { generateRegistrationTicketImage } from "./registration-ticket-image";
+import { tokenFor } from "@/modules/attendance/service";
 import { waLink } from "@/modules/events/site-content";
+import QRCode from "qrcode";
 
 const db = () => createAdminClient();
 const siteUrl = () => (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "");
 
-interface Ctx { registrationId: string; email: string; mobile: string; whatsapp: string | null; status: string; vars: Vars }
+export type DeliveryChannel = "email" | "whatsapp";
+interface Ctx {
+  registrationId: string;
+  editionId: string;
+  email: string;
+  mobile: string;
+  whatsapp: string | null;
+  whatsappOptIn: boolean;
+  status: string;
+  vars: Vars;
+}
 
 async function context(registrationId: string, extra: Vars): Promise<Ctx | null> {
-  const { data } = await db().from("registrations").select("id,reference,status,participants(full_name,email,mobile,whatsapp),event_editions(title,starts_at,venue_name,venue_city,whatsapp_group_url)").eq("id", registrationId).maybeSingle();
+  const { data } = await db().from("registrations").select("id,edition_id,reference,status,details_snapshot,participants(full_name,email,mobile,whatsapp),event_editions(title,starts_at,venue_name,venue_city,whatsapp_group_url)").eq("id", registrationId).maybeSingle();
   if (!data) return null;
   const p = data.participants as unknown as { full_name: string; email: string; mobile: string; whatsapp: string | null };
   const e = data.event_editions as unknown as { title: string; starts_at: string | null; venue_name: string | null; venue_city: string | null; whatsapp_group_url: string | null };
+  const details = data.details_snapshot as { whatsapp_updates?: unknown } | null;
   return {
-    registrationId, email: p.email, mobile: p.mobile, whatsapp: p.whatsapp, status: data.status,
+    registrationId, editionId: data.edition_id, email: p.email, mobile: p.mobile, whatsapp: p.whatsapp,
+    whatsappOptIn: details?.whatsapp_updates === true, status: data.status,
     vars: {
       name: p.full_name, reference: data.reference, event_title: e.title,
       event_date: e.starts_at ? new Date(e.starts_at).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", year: "numeric" }) : "the announced date",
@@ -35,14 +52,73 @@ async function template(key: TemplateKey) {
 
 export interface NotifyResult { ok: boolean; error?: string }
 
-/** Sends one email and records it. Never throws: a failed notification must not break registration, payment or approval. */
-export async function notify(key: TemplateKey, registrationId: string, extra: Vars = {}): Promise<NotifyResult> {
+async function recordAttempt(registrationId: string, key: TemplateKey, channel: DeliveryChannel, result: { ok: boolean; error?: string }) {
+  const { error } = await db().from("notifications").insert({
+    registration_id: registrationId,
+    channel,
+    template_key: key,
+    status: result.ok ? "sent" : "failed",
+    error: result.ok ? null : result.error ?? "provider_error",
+    sent_at: result.ok ? new Date().toISOString() : null,
+  });
+  if (error) throw error;
+}
+
+/** Sends configured channels and records each attempt. Never breaks registration, payment or approval. */
+export async function notify(
+  key: TemplateKey,
+  registrationId: string,
+  extra: Vars = {},
+  channels: DeliveryChannel[] = ["email", "whatsapp"],
+): Promise<NotifyResult> {
   try {
     const ctx = await context(registrationId, extra); if (!ctx) return { ok: false, error: "not_found" };
     const r = renderTemplate(await template(key), ctx.vars);
-    const res = await sendEmail({ to: ctx.email, subject: r.subject, text: r.text, html: textToHtml(r.text) });
-    await db().from("notifications").insert({ registration_id: registrationId, channel: "email", template_key: key, status: res.ok ? "sent" : "failed", error: res.ok ? null : res.error, sent_at: res.ok ? new Date().toISOString() : null });
-    return res.ok ? { ok: true } : { ok: false, error: res.error };
+    const results: { ok: boolean; error?: string }[] = [];
+
+    if (channels.includes("email")) {
+      const email = await sendEmail({ to: ctx.email, subject: r.subject, text: r.text, html: textToHtml(r.text) });
+      await recordAttempt(registrationId, key, "email", email);
+      results.push(email);
+    }
+
+    if (channels.includes("whatsapp") && ctx.whatsappOptIn) {
+      const settings = await getNotificationAutomationSettings();
+      let image: Buffer | undefined;
+      let imageError: string | undefined;
+      if (key === "registration_ack") {
+        try {
+          const qrPng = await QRCode.toBuffer(tokenFor(ctx.registrationId, ctx.editionId), {
+            width: 208, margin: 1, errorCorrectionLevel: "H",
+          });
+          image = await generateRegistrationTicketImage({
+            name: ctx.vars.name ?? "",
+            reference: ctx.vars.reference ?? "",
+            eventTitle: ctx.vars.event_title ?? "",
+            eventDate: ctx.vars.event_date ?? "To be announced",
+            venue: ctx.vars.venue ?? "To be announced",
+            qrPng,
+            confirmed: ctx.status === "confirmed",
+          });
+        } catch {
+          imageError = "whatsapp_ticket_image_generation";
+        }
+      }
+      const whatsapp: WhatsAppResult = imageError
+        ? { ok: false, error: imageError }
+        : await sendWhatsAppTemplate({
+          to: ctx.whatsapp || ctx.mobile,
+          templateName: settings.whatsappTemplates[key],
+          language: settings.templateLanguage,
+          text: r.text,
+          image,
+        });
+      await recordAttempt(registrationId, key, "whatsapp", whatsapp);
+      results.push(whatsapp);
+    }
+
+    const failed = results.find((result) => !result.ok);
+    return failed ? { ok: false, error: failed.error } : { ok: true };
   } catch { return { ok: false, error: "unexpected" }; }
 }
 

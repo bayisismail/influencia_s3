@@ -8,7 +8,7 @@ import { audit, run, text } from "@/modules/admin/helpers";
 import { checkIn, checkInByToken, tokenFor, type CheckInOutcome } from "@/modules/attendance/service";
 import { eligibleWithoutCertificate, getTemplate, issueCertificate } from "@/modules/certificates/service";
 import { notify } from "@/modules/notifications/service";
-import { certificateTemplateSchema, bulkSchema, notificationTemplateSchema } from "./schemas";
+import { certificateTemplateSchema, bulkSchema, notificationAutomationSchema, notificationTemplateSchema } from "./schemas";
 import { authenticateRegistrant } from "@/modules/registration/service";
 import { supabaseRegistrationRepository } from "@/modules/registration/repository";
 import { certificateForRegistration, renderCertificates } from "@/modules/certificates/service";
@@ -16,6 +16,7 @@ import QRCode from "qrcode";
 import { generateETicketPdf } from "@/modules/registration/ticket-pdf";
 import { supabasePaymentRepository } from "@/modules/payments/repository";
 import { computeFee } from "@/modules/payments/fees";
+import { TEMPLATE_KEYS, type TemplateKey } from "@/modules/notifications/templates";
 
 const db = () => createAdminClient();
 const fail = (m = "invalid_input"): never => { throw new Error(m); };
@@ -105,7 +106,34 @@ export async function resetNotificationTemplate(fd: FormData) {
   });
 }
 
-/** Bulk email to every CONFIRMED participant of an edition. Requires an explicit confirmation tick. */
+export async function saveNotificationAutomation(fd: FormData) {
+  await run("/admin/notifications", "Automatic notification settings saved.", async () => {
+    const a = await requirePermission("settings.manage");
+    const p = notificationAutomationSchema.safeParse(Object.fromEntries(fd));
+    if (!p.success) fail("invalid_input");
+    const d = p.data!;
+    const whatsappTemplates = Object.fromEntries(TEMPLATE_KEYS.map((key) => [
+      key,
+      d[`template_${key}` as `template_${TemplateKey}`],
+    ])) as Record<TemplateKey, string>;
+    const value = {
+      scheduledEnabled: d.scheduled_enabled,
+      reminderDaysBefore: d.reminder_days_before,
+      eventDayEnabled: d.event_day_enabled,
+      postEventDaysAfter: d.post_event_days_after,
+      templateLanguage: d.template_language,
+      whatsappTemplates,
+    };
+    const { error } = await db().from("site_settings").upsert(
+      { key: "notification_automation", value, is_public: false },
+      { onConflict: "key" },
+    );
+    if (error) fail(error.message);
+    await audit(a.adminId, "notification_automation.saved", "site_setting", "notification_automation");
+  });
+}
+
+/** Bulk email and WhatsApp (for opted-in recipients) to every CONFIRMED participant of an edition. */
 export async function sendBulk(fd: FormData) {
   const code = text(fd, "code"); const path = `/admin/notifications?edition=${code}`;
   await run(path, "Bulk send finished — see the log below.", async () => {
@@ -124,7 +152,7 @@ export async function resendNotification(fd: FormData) {
     const a = await requirePermission("participants.write");
     const parsed = notificationTemplateSchema.shape.key.safeParse(key); if (!parsed.success) fail();
     const r = await notify(parsed.data!, id, { reason: text(fd, "reason") });
-    if (!r.ok) fail(r.error === "email_not_configured" ? "email_not_configured" : "unavailable");
+    if (!r.ok) fail(r.error === "email_not_configured" || r.error === "whatsapp_not_configured" ? r.error : "unavailable");
     await audit(a.adminId, "notification.sent", "registration", id, null, { key });
   });
 }

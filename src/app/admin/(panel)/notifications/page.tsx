@@ -4,8 +4,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { resolveEdition } from "@/modules/admin/queries";
 import { emailConfigured } from "@/modules/notifications/email";
 import { DEFAULTS, TEMPLATE_KEYS, TEMPLATE_LABELS, VARIABLES } from "@/modules/notifications/templates";
+import { getNotificationAutomationSettings } from "@/modules/notifications/settings";
+import { whatsappConfigured } from "@/modules/notifications/whatsapp";
 import { BULK_KEYS } from "@/modules/ops/schemas";
-import { resetNotificationTemplate, saveNotificationTemplate, sendBulk } from "@/modules/ops/actions";
+import { resetNotificationTemplate, saveNotificationAutomation, saveNotificationTemplate, sendBulk } from "@/modules/ops/actions";
 import { btn, btnGhost, Card, EditionSwitcher, field, Flash, PageTitle, Td, Th, when, type SP } from "@/components/admin/ui";
 
 // Bulk email / PDF / export work can exceed the platform default timeout.
@@ -15,15 +17,45 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
   const a = await requirePageAccess(["participants.write", "settings.manage"]);
   const sp = await searchParams; const { edition, all } = await resolveEdition(sp.edition);
   const db = createAdminClient();
-  const [{ data: saved }, { data: log }] = await Promise.all([db.from("notification_templates").select("key,subject,body"), db.from("notifications").select("id,channel,template_key,status,error,created_at,registrations(reference)").order("created_at", { ascending: false }).limit(60)]);
-  const custom = new Map((saved ?? []).map((t) => [t.key, t])); const configured = emailConfigured();
+  const [{ data: saved }, { data: log }, automation] = await Promise.all([
+    db.from("notification_templates").select("key,subject,body"),
+    db.from("notifications").select("id,channel,template_key,status,error,created_at,registrations(reference)").order("created_at", { ascending: false }).limit(60),
+    getNotificationAutomationSettings(),
+  ]);
+  const custom = new Map((saved ?? []).map((t) => [t.key, t]));
+  const configured = emailConfigured(), whatsappIsConfigured = whatsappConfigured();
+  const cronIsConfigured = Boolean(process.env.CRON_SECRET);
   return (
     <>
       <PageTitle>Notifications</PageTitle><Flash ok={sp.ok} err={sp.err} />
-      {!configured && <p role="alert" className="mb-4 rounded-lg bg-amber-100 px-4 py-3 text-sm text-amber-900">Email sending is not configured. Set <code>EMAIL_PROVIDER_API_KEY</code> and <code>EMAIL_FROM</code> on the server (see README). Until then emails are recorded as failed; WhatsApp click-to-chat links on each participant page still work.</p>}
+      {!configured && <p role="alert" className="mb-4 rounded-lg bg-amber-100 px-4 py-3 text-sm text-amber-900">Email sending is not configured. Set <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code>, <code>GOOGLE_REFRESH_TOKEN</code>, and <code>EMAIL_FROM</code> on the server. Attempts will be recorded as failed.</p>}
+      {!whatsappIsConfigured && <p role="alert" className="mb-4 rounded-lg bg-amber-100 px-4 py-3 text-sm text-amber-900">WhatsApp automatic sending is not configured. Set <code>WHATSAPP_ACCESS_TOKEN</code>, <code>WHATSAPP_PHONE_NUMBER_ID</code>, and <code>WHATSAPP_GRAPH_API_VERSION</code> on the server. Use Meta WhatsApp Cloud API credentials; do not enter secrets here.</p>}
+      {automation.scheduledEnabled && !cronIsConfigured && <p role="alert" className="mb-4 rounded-lg bg-amber-100 px-4 py-3 text-sm text-amber-900">Scheduled notifications are enabled but the cron endpoint is not protected yet. Set <code>CRON_SECRET</code> in the server environment and Vercel project settings.</p>}
+      {can(a.role, "settings.manage") && <Card title="Automatic message schedule">
+        <p className="mb-4 text-sm text-charcoal/70">
+          Registration, payment, approval, and rejection messages are sent when those actions happen. Scheduled event messages are checked daily at about 9:00 AM India time. Vercel Free may delay the run by up to an hour.
+        </p>
+        <form action={saveNotificationAutomation} className="space-y-4">
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="scheduled_enabled" defaultChecked={automation.scheduledEnabled} /> Automatically send event reminder, event-day, and post-event messages</label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="text-sm">Reminder (days before event)<input name="reminder_days_before" type="number" min="1" max="30" required defaultValue={automation.reminderDaysBefore} className={`${field} mt-1`} /></label>
+            <label className="text-sm">Thank-you (days after event)<input name="post_event_days_after" type="number" min="1" max="30" required defaultValue={automation.postEventDaysAfter} className={`${field} mt-1`} /></label>
+          </div>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="event_day_enabled" defaultChecked={automation.eventDayEnabled} /> Send event-day instructions on the event date</label>
+          <div>
+            <h3 className="font-medium">Approved WhatsApp template names</h3>
+            <p className="mb-3 text-xs text-charcoal/60">Enter the exact Meta template names and language. Each template needs one body variable (<code>{"{{1}}"}</code>) for the message text; the registration acknowledgement template also needs an IMAGE header for its personalized ticket. Templates are sent only to participants who opt in on the registration form.</p>
+            <label className="mb-3 block text-sm">Template language code<input name="template_language" required defaultValue={automation.templateLanguage} className={`${field} mt-1 sm:max-w-xs`} placeholder="en" /></label>
+            <div className="grid gap-3 sm:grid-cols-2">{TEMPLATE_KEYS.map((key) => (
+              <label key={key} className="text-sm">{TEMPLATE_LABELS[key]}<input name={`template_${key}`} required defaultValue={automation.whatsappTemplates[key]} className={`${field} mt-1`} /></label>
+            ))}</div>
+          </div>
+          <button className={btn}>Save automatic message settings</button>
+        </form>
+      </Card>}
       {edition && can(a.role, "participants.write") && (<>
         <EditionSwitcher all={all} current={edition} base="/admin/notifications" />
-        <Card title="Send to all confirmed participants"><form action={sendBulk} className="grid gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end"><input type="hidden" name="code" value={edition.code} />
+        <Card title="Send to all confirmed participants"><p className="mb-3 text-sm text-charcoal/70">Sends the selected email and WhatsApp messages only to participants who opted in.</p><form action={sendBulk} className="grid gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end"><input type="hidden" name="code" value={edition.code} />
           <label className="text-sm">Message<select name="key" className={`${field} mt-1`}>{BULK_KEYS.map((k) => <option key={k} value={k}>{TEMPLATE_LABELS[k]}</option>)}</select></label>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="confirm" required /> I confirm this goes to every confirmed participant</label><button className={btn}>Send</button></form></Card></>)}
       {can(a.role, "settings.manage") && <Card title="Message templates" className="mt-6">
@@ -35,7 +67,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
               <button className={btn}>Save</button></form>
             {custom.has(k) && <form action={resetNotificationTemplate} className="mt-2"><input type="hidden" name="key" value={k} /><button className={btnGhost}>Reset to default</button></form>}</details>); })}</div></Card>}
       <Card title="Recent notifications" className="mt-6"><div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr><Th>When</Th><Th>Reference</Th><Th>Type</Th><Th>Channel</Th><Th>Result</Th></tr></thead><tbody className="divide-y divide-charcoal/5">
-        {(log ?? []).map((n) => <tr key={n.id}><Td>{when(n.created_at)}</Td><Td>{(n.registrations as unknown as { reference: string } | null)?.reference ?? "—"}</Td><Td>{n.template_key.replace(/_/g, " ")}</Td><Td>{n.channel === "whatsapp_link" ? "WhatsApp link" : n.channel}</Td><Td className={n.status === "failed" ? "text-red-700" : n.status === "sent" ? "text-emerald-800" : "text-amber-800"}>{n.status}{n.error ? ` (${n.error})` : ""}</Td></tr>)}
+        {(log ?? []).map((n) => <tr key={n.id}><Td>{when(n.created_at)}</Td><Td>{(n.registrations as unknown as { reference: string } | null)?.reference ?? "—"}</Td><Td>{n.template_key.replace(/_/g, " ")}</Td><Td>{n.channel === "whatsapp_link" ? "WhatsApp link" : n.channel === "whatsapp" ? "WhatsApp" : n.channel}</Td><Td className={n.status === "failed" ? "text-red-700" : n.status === "sent" ? "text-emerald-800" : "text-amber-800"}>{n.status}{n.error ? ` (${n.error})` : ""}</Td></tr>)}
         {!log?.length && <tr><Td className="py-6 text-center text-charcoal/60">No notification activity yet.</Td></tr>}</tbody></table></div></Card>
     </>
   );
