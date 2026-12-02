@@ -41,6 +41,26 @@ describe("certificate PDF", () => {
     const bytes = await generateCertificatesPdf([{ ...base, name: "മലയാളം Name ✓", code: "CERT-AAAA-BBBB-CCCC-DDDD" }, { ...base, name: "A".repeat(200), code: "CERT-EEEE-FFFF-GGGG-HHHH" }]);
     expect((await PDFDocument.load(bytes)).getPageCount()).toBe(2);
   });
+  it("renders a certificate with configurable colors, layout, fonts, and artwork", async () => {
+    const qr = Buffer.from((await QRCode.toDataURL("image-sample")).split(",")[1], "base64");
+    const bytes = await generateCertificatesPdf([{
+      ...base,
+      name: "Configured Person",
+      code: "CERT-AAAA-BBBB-CCCC-DDDD",
+      logoPng: qr,
+      backgroundPng: qr,
+      design: {
+        backgroundColor: "#ffffff",
+        primaryColor: "#224466",
+        accentColor: "#cc9933",
+        textColor: "#111111",
+        fontStyle: "modern",
+        layout: "modern",
+        fontScale: 110,
+      },
+    }]);
+    expect((await PDFDocument.load(bytes)).getPageCount()).toBe(1);
+  });
   it("transliterates accents and flags lossy names", async () => {
     const pdf = await PDFDocument.create(); const f = await pdf.embedFont(StandardFonts.TimesRoman);
     expect(pdfSafe(f, "José").text).toBe("José"); expect(pdfSafe(f, "മലയാളം").lossy).toBe(true);
@@ -161,6 +181,11 @@ describe("ops schemas", () => {
     expect(certificateTemplateSchema.safeParse({ signature_path: "misc/3f2a9c1e-5b7d-4e8a-9c3f-1a2b3c4d5e6f.png" }).success).toBe(true);
     expect(certificateTemplateSchema.safeParse({ signature_path: "misc/x.jpg" }).success).toBe(false);
     expect(certificateTemplateSchema.safeParse({ signature_path: "../x.png" }).success).toBe(false);
+    expect(certificateTemplateSchema.parse({}).font_scale).toBe(100);
+    expect(certificateTemplateSchema.safeParse({ background_color: "red" }).success).toBe(false);
+    expect(certificateTemplateSchema.safeParse({ font_scale: "150" }).success).toBe(false);
+    expect(certificateTemplateSchema.safeParse({ layout: "unknown" }).success).toBe(false);
+    expect(certificateTemplateSchema.safeParse({ logo_path: "misc/logo.webp" }).success).toBe(true);
   });
   it("notification template: needs subject and body", () => {
     expect(notificationTemplateSchema.safeParse({ key: "event_day", subject: "Hi there", body: "Long enough body text" }).success).toBe(true);

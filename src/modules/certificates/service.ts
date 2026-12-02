@@ -1,12 +1,18 @@
 import "server-only";
+import sharp from "sharp";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { mediaUrl } from "@/modules/content/media";
-import { canRenderName, generateCertificatesPdf, type CertificateData } from "./pdf";
+import { canRenderName, generateCertificatesPdf, type CertificateData, type CertificateDesign } from "./pdf";
 
 const db = () => createAdminClient();
 export const verifyUrl = (code: string) => `${(process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "")}/certificates/verify/${code}`;
 
-export interface TemplateConfig { organizer?: string; signatory_name?: string; signatory_title?: string; signature_path?: string; heading?: string; body_text?: string }
+export interface TemplateConfig {
+  organizer?: string; signatory_name?: string; signatory_title?: string; signature_path?: string;
+  heading?: string; body_text?: string; logo_path?: string; background_path?: string;
+  background_color?: string; primary_color?: string; accent_color?: string; text_color?: string;
+  font_style?: "classic" | "modern"; layout?: "classic" | "modern"; font_scale?: number;
+}
 
 export async function getTemplate(editionId: string) {
   const { data } = await db().from("certificate_templates").select("id,config").eq("edition_id", editionId).eq("active", true).order("id").limit(1).maybeSingle();
@@ -35,9 +41,15 @@ export async function issueCertificate(registrationId: string, templateId: strin
   if (error) throw new Error(error.message); return data as string;
 }
 
-async function signatureBytes(path?: string): Promise<Uint8Array | null> {
+async function imageBytes(path?: string): Promise<Uint8Array | null> {
   const url = mediaUrl(path); if (!url) return null;
-  try { const r = await fetch(url); return r.ok ? new Uint8Array(await r.arrayBuffer()) : null; } catch { return null; }
+  try {
+    const response = await fetch(url);
+    if (!response.ok) return null;
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (!bytes.length || bytes.byteLength > 10 * 1024 * 1024) return null;
+    return await sharp(bytes).resize({ width: 1800, height: 1200, fit: "inside", withoutEnlargement: true }).png().toBuffer();
+  } catch { return null; }
 }
 
 /** Builds the PDF for the given certificate codes (revoked certificates are never rendered). */
@@ -45,16 +57,31 @@ export async function renderCertificates(codes: string[]): Promise<{ pdf: Uint8A
   const { data } = await db().from("certificates").select("certificate_code,revoked_at,template_id,registrations!inner(participants(full_name),event_editions(id,title,starts_at,venue_name,venue_city))").in("certificate_code", codes);
   const rows = ((data ?? []) as unknown as { certificate_code: string; revoked_at: string | null; registrations: { participants: { full_name: string }; event_editions: { id: string; title: string; starts_at: string | null; venue_name: string | null; venue_city: string | null } } }[]).filter((r) => !r.revoked_at);
   if (!rows.length) return null;
-  const templates = new Map<string, TemplateConfig>(); const sigs = new Map<string, Uint8Array | null>();
+  const templates = new Map<string, TemplateConfig>(); const images = new Map<string, Uint8Array | null>();
   const items: CertificateData[] = []; const lossyNames: string[] = [];
   for (const r of rows) {
     const ed = r.registrations.event_editions;
     if (!templates.has(ed.id)) { const t = await getTemplate(ed.id); templates.set(ed.id, t?.config ?? {}); }
     const cfg = templates.get(ed.id)!;
-    const sp = cfg.signature_path ?? ""; if (!sigs.has(sp)) sigs.set(sp, await signatureBytes(sp));
+    const signaturePath = cfg.signature_path ?? "";
+    const logoPath = cfg.logo_path ?? "";
+    const backgroundPath = cfg.background_path ?? "";
+    for (const path of [signaturePath, logoPath, backgroundPath]) {
+      if (path && !images.has(path)) images.set(path, await imageBytes(path));
+    }
+    const design: CertificateDesign = {
+      backgroundColor: cfg.background_color,
+      primaryColor: cfg.primary_color,
+      accentColor: cfg.accent_color,
+      textColor: cfg.text_color,
+      fontStyle: cfg.font_style,
+      layout: cfg.layout,
+      fontScale: cfg.font_scale,
+    };
     const name = r.registrations.participants.full_name; if (!canRenderName(name)) lossyNames.push(name);
     items.push({ name, eventTitle: ed.title, eventDate: ed.starts_at ? new Date(ed.starts_at).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", year: "numeric" }) : "", venue: [ed.venue_name, ed.venue_city].filter(Boolean).join(", "),
-      organizer: cfg.organizer || "Dr. Rashid Gazzali / Influencia Team", signatoryName: cfg.signatory_name, signatoryTitle: cfg.signatory_title, signaturePng: sigs.get(sp) ?? null,
+      organizer: cfg.organizer || "Dr. Rashid Gazzali / Influencia Team", signatoryName: cfg.signatory_name, signatoryTitle: cfg.signatory_title,
+      signaturePng: images.get(signaturePath) ?? null, logoPng: images.get(logoPath) ?? null, backgroundPng: images.get(backgroundPath) ?? null, design,
       code: r.certificate_code, verifyUrl: verifyUrl(r.certificate_code), heading: cfg.heading, bodyText: cfg.body_text });
   }
   return { pdf: await generateCertificatesPdf(items), skipped: codes.length - rows.length, lossyNames };
