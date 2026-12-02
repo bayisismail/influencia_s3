@@ -8,12 +8,12 @@ import { audit, run, text } from "@/modules/admin/helpers";
 import { checkIn, checkInByToken, tokenFor, type CheckInOutcome } from "@/modules/attendance/service";
 import { eligibleWithoutCertificate, getTemplate, issueCertificate } from "@/modules/certificates/service";
 import { notify } from "@/modules/notifications/service";
+import { generateRegistrationTicketImage } from "@/modules/notifications/registration-ticket-image";
 import { certificateTemplateSchema, bulkSchema, notificationAutomationSchema, notificationTemplateSchema } from "./schemas";
-import { authenticateRegistrant } from "@/modules/registration/service";
+import { authenticateRegistrant, type StatusRecord } from "@/modules/registration/service";
 import { supabaseRegistrationRepository } from "@/modules/registration/repository";
 import { certificateForRegistration, renderCertificates } from "@/modules/certificates/service";
 import QRCode from "qrcode";
-import { generateETicketPdf } from "@/modules/registration/ticket-pdf";
 import { supabasePaymentRepository } from "@/modules/payments/repository";
 import { computeFee } from "@/modules/payments/fees";
 import { TEMPLATE_KEYS, type TemplateKey } from "@/modules/notifications/templates";
@@ -162,7 +162,7 @@ async function client(scope: string, limit: number) {
   const h = await headers(); const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "unknown";
   return rateLimitShared(`${scope}:${ip}`, limit, 10 * 60_000);
 }
-export interface Ticket { qr: string | null; certificate: boolean; eventTitle: string; eventDate: string; venue: string }
+export interface Ticket { imageDataUrl: string; certificate: boolean }
 async function ticketApproved(r: Awaited<ReturnType<typeof authenticateRegistrant>>): Promise<boolean> {
   if (!r || r.status !== "confirmed") return false;
   if (r.paymentStatus === "verified") return true;
@@ -173,17 +173,28 @@ async function ticketApproved(r: Awaited<ReturnType<typeof authenticateRegistran
   return methods.length > 0 && methods.every((method) =>
     computeFee(method.feeAmount, method.discounts, method.currency, now).final <= r.scholarshipAmount);
 }
+async function confirmedTicketImage(r: StatusRecord): Promise<Buffer> {
+  const qrPng = await QRCode.toBuffer(tokenFor(r.registrationId, r.editionId), {
+    margin: 1, width: 208, errorCorrectionLevel: "H",
+  });
+  const eventDate = r.eventDate ? new Date(r.eventDate).toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata", dateStyle: "long", timeStyle: "short",
+  }) : "To be announced";
+  const venue = [r.venueName, r.venueCity].filter(Boolean).join(", ") || "To be announced";
+  return generateRegistrationTicketImage({
+    name: r.fullName, reference: r.reference, eventTitle: r.editionTitle, eventDate, venue, qrPng, confirmed: true,
+  });
+}
 export async function getMyTicket(reference: string, contact: string): Promise<Ticket | null> {
   if (!(await client("ticket", 30))) return null;
   try {
     const r = await authenticateRegistrant({ reference, contact }, supabaseRegistrationRepository);
     if (!r || !(await ticketApproved(r))) return null;
-    const qr = await QRCode.toDataURL(tokenFor(r.registrationId, r.editionId), { margin: 1, width: 280, errorCorrectionLevel: "M" });
-    const eventDate = r.eventDate ? new Date(r.eventDate).toLocaleString("en-IN", {
-      timeZone: "Asia/Kolkata", dateStyle: "long", timeStyle: "short",
-    }) : "To be announced";
-    const venue = [r.venueName, r.venueCity].filter(Boolean).join(", ") || "To be announced";
-    return { qr, certificate: !!(await certificateForRegistration(r.registrationId)), eventTitle: r.editionTitle, eventDate, venue };
+    const image = await confirmedTicketImage(r);
+    return {
+      imageDataUrl: `data:image/png;base64,${image.toString("base64")}`,
+      certificate: !!(await certificateForRegistration(r.registrationId)),
+    };
   } catch { return null; }
 }
 export async function downloadMyTicket(reference: string, contact: string): Promise<{ filename: string; base64: string } | null> {
@@ -191,17 +202,8 @@ export async function downloadMyTicket(reference: string, contact: string): Prom
   try {
     const r = await authenticateRegistrant({ reference, contact }, supabaseRegistrationRepository);
     if (!r || !(await ticketApproved(r))) return null;
-    const qrPng = Buffer.from((await QRCode.toDataURL(tokenFor(r.registrationId, r.editionId), {
-      margin: 1, width: 360, errorCorrectionLevel: "M",
-    })).split(",")[1], "base64");
-    const eventDate = r.eventDate ? new Date(r.eventDate).toLocaleString("en-IN", {
-      timeZone: "Asia/Kolkata", dateStyle: "long", timeStyle: "short",
-    }) : "To be announced";
-    const venue = [r.venueName, r.venueCity].filter(Boolean).join(", ") || "To be announced";
-    const pdf = await generateETicketPdf({
-      name: r.fullName, reference: r.reference, eventTitle: r.editionTitle, eventDate, venue, qrPng,
-    });
-    return { filename: `influencia-ticket-${r.reference}.pdf`, base64: Buffer.from(pdf).toString("base64") };
+    const image = await confirmedTicketImage(r);
+    return { filename: `influencia-ticket-${r.reference}.png`, base64: image.toString("base64") };
   } catch { return null; }
 }
 export async function downloadMyCertificate(reference: string, contact: string): Promise<{ filename: string; base64: string } | null> {
