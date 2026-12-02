@@ -24,8 +24,11 @@ if (rzSet.length === 3) {
   if (!production && /^rzp_live_/.test(env.RAZORPAY_KEY_ID)) errors.push("RAZORPAY_KEY_ID is a LIVE key in a non-production environment");
 } else warnings.push("Razorpay not configured — UPI/bank/venue payments still work");
 
-should("EMAIL_PROVIDER_API_KEY", "no emails will be delivered (they are logged as failed)"); should("EMAIL_FROM", "needed with EMAIL_PROVIDER_API_KEY, e.g. Influencia <no-reply@your-domain>");
-if (!!env.EMAIL_PROVIDER_API_KEY !== !!env.EMAIL_FROM) errors.push("EMAIL_PROVIDER_API_KEY and EMAIL_FROM must be set together");
+const gmail = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN", "EMAIL_FROM"];
+const gmailSet = gmail.filter((k) => env[k]);
+if (!gmailSet.length) warnings.push("Google Gmail API not configured — no emails will be delivered (attempts are logged as failed)");
+else if (gmailSet.length < gmail.length) errors.push(`Gmail API is partially configured (${gmailSet.join(", ")} set; need ${gmail.join(", ")})`);
+else ok.push(...gmail);
 
 const mfa = env.ADMIN_MFA ?? "optional";
 if (!["off", "optional", "required"].includes(mfa)) errors.push(`ADMIN_MFA must be off|optional|required (got "${mfa}")`);

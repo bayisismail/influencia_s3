@@ -40,6 +40,8 @@ describe("schemas", () => {
     expect(r.full_name).toBe("Test Person");
     expect(r.email).toBe("test@example.com");
     expect(r.mobile).toBe("+919876543210");
+    expect(r.whatsapp_updates).toBe(false);
+    expect(registrationSchema.parse({ ...valid, whatsapp_updates: "on" }).whatsapp_updates).toBe(true);
   });
   it("assigns General public without asking for a participant category", () => {
     expect(DEFAULT_REGISTRATION_FORM_CONFIG.fields.map((field) => field.id)).not.toContain("category");
@@ -148,6 +150,8 @@ describe("registerParticipant", () => {
     expect(seen[0]).not.toHaveProperty("consent");
     expect(seen[0].category).toBe("general_public");
     expect(seen[0].whatsapp).toBeNull();
+    expect(seen[0].whatsapp_updates).toBe(false);
+    expect(seen[0].whatsapp_opt_in_at).toBeNull();
   });
   it("returns field errors on invalid input and never hits the repo", async () => {
     const r = await registerParticipant("INF3", { ...valid, email: "bad" }, fakeRepo());

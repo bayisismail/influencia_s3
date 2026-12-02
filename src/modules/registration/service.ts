@@ -50,6 +50,7 @@ export async function registerParticipant(
   const data = {
     ...Object.fromEntries(Object.entries(rest).filter(([key]) => !key.startsWith("custom_"))),
     custom_answers: customAnswers,
+    whatsapp_opt_in_at: rest.whatsapp_updates ? now.toISOString() : null,
     whatsapp: rest.whatsapp || null,
     organization: rest.organization || null,
     designation: rest.designation || null,
