@@ -44,7 +44,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="event_day_enabled" defaultChecked={automation.eventDayEnabled} /> Send event-day instructions on the event date</label>
           <div>
             <h3 className="font-medium">Approved WhatsApp template names</h3>
-            <p className="mb-3 text-xs text-charcoal/60">Enter the exact Meta template names and language. Each template needs one body variable (<code>{"{{1}}"}</code>) for the message text; the registration acknowledgement template also needs an IMAGE header for its personalized ticket. Templates are sent only to participants who opt in on the registration form.</p>
+            <p className="mb-3 text-xs text-charcoal/60">Enter the exact Meta template names and language. Each template needs one body variable (<code>{"{{1}}"}</code>) for the message text. The registration acknowledgement and registration-approved templates also need an IMAGE header for their personalized ticket; the approved ticket includes the valid check-in QR. Templates are sent only to participants who opt in on the registration form.</p>
             <label className="mb-3 block text-sm">Template language code<input name="template_language" required defaultValue={automation.templateLanguage} className={`${field} mt-1 sm:max-w-xs`} placeholder="en" /></label>
             <div className="grid gap-3 sm:grid-cols-2">{TEMPLATE_KEYS.map((key) => (
               <label key={key} className="text-sm">{TEMPLATE_LABELS[key]}<input name={`template_${key}`} required defaultValue={automation.whatsappTemplates[key]} className={`${field} mt-1`} /></label>
