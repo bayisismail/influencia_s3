@@ -1,4 +1,5 @@
-import { readFile } from "node:fs/promises";
+import { ImageResponse } from "next/og";
+import type { ReactElement } from "react";
 import sharp from "sharp";
 
 export interface RegistrationTicketImageData {
@@ -10,10 +11,6 @@ export interface RegistrationTicketImageData {
   qrPng: Uint8Array;
   confirmed: boolean;
 }
-
-const escapeXml = (value: string) => value.replace(/[&<>"']/g, (char) => ({
-  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;",
-}[char]!));
 
 function wrap(value: string, maxChars: number, maxLines: number) {
   const words = value.trim().split(/\s+/).filter(Boolean);
@@ -35,15 +32,43 @@ function wrap(value: string, maxChars: number, maxLines: number) {
   return lines.length ? lines : ["To be announced"];
 }
 
-function linesMarkup(lines: string[], x: number, firstY: number, lineHeight: number, fontSize: number) {
-  return lines.map((line, index) =>
-    `<text x="${x}" y="${firstY + index * lineHeight}" font-family="Arial, sans-serif" font-size="${fontSize}" fill="#ffffff">${escapeXml(line)}</text>`,
-  ).join("");
+function textLines(lines: string[], fontSize: number, lineHeight: number) {
+  return {
+    type: "div",
+    props: {
+      style: { display: "flex", flexDirection: "column" },
+      children: lines.map((line) => ({
+        type: "div",
+        props: {
+          style: { fontSize, lineHeight: `${lineHeight}px`, color: "#ffffff" },
+          children: line,
+        },
+      })),
+    },
+  };
 }
 
+function label(text: string, marginTop = 0) {
+  return {
+    type: "div",
+    props: {
+      style: {
+        marginTop,
+        fontSize: 13,
+        fontWeight: 700,
+        letterSpacing: "2.5px",
+        color: "#dc9aa5",
+      },
+      children: text,
+    },
+  };
+}
+
+/**
+ * Renders via next/og (Satori + bundled Noto Sans) so text never turns into tofu
+ * boxes on serverless Linux runtimes that lack system fonts for sharp/librsvg.
+ */
 export async function generateRegistrationTicketImage(data: RegistrationTicketImageData): Promise<Buffer> {
-  const font = await readFile(new URL("./assets/Geist-Regular.ttf", import.meta.url));
-  const embeddedFont = font.toString("base64");
   const eventTitle = wrap(data.eventTitle, 33, 2);
   const venue = wrap(data.venue, 36, 2);
   const name = wrap(data.name, 28, 2);
@@ -57,50 +82,189 @@ export async function generateRegistrationTicketImage(data: RegistrationTicketIm
   const ticketNote = data.confirmed
     ? "This ticket is for your confirmed seat."
     : "This acknowledgement is not an entry pass.";
-  const svg = Buffer.from(`
-    <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
-      <defs>
-        <style>
-          @font-face {
-            font-family: "Geist Ticket";
-            src: url("data:font/ttf;base64,${embeddedFont}") format("truetype");
-            font-weight: 100 900;
-          }
-        </style>
-        <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stop-color="#21171a"/>
-          <stop offset="1" stop-color="#09090b"/>
-        </linearGradient>
-        <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stop-color="#a90f2d"/>
-          <stop offset="1" stop-color="#df2444"/>
-        </linearGradient>
-      </defs>
-      <rect width="1280" height="720" fill="url(#background)"/>
-      <rect width="16" height="720" fill="url(#accent)"/>
-      <circle cx="640" cy="720" r="520" fill="#6b1024" opacity=".16"/>
-      <text x="64" y="82" font-family="Geist Ticket" font-size="24" font-weight="700" letter-spacing="7" fill="#ffffff">INFLUENCIA</text>
-      <text x="64" y="126" font-family="Geist Ticket" font-size="17" font-weight="700" letter-spacing="3" fill="#ef4660">${heading}</text>
-      <text x="64" y="206" font-family="Geist Ticket" font-size="13" font-weight="700" letter-spacing="2.5" fill="#dc9aa5">EVENT</text>
-      ${linesMarkup(eventTitle, 64, 250, 42, 34)}
-      <text x="64" y="368" font-family="Geist Ticket" font-size="13" font-weight="700" letter-spacing="2.5" fill="#dc9aa5">DATE &amp; TIME</text>
-      <text x="64" y="404" font-family="Geist Ticket" font-size="22" fill="#ffffff">${escapeXml(data.eventDate)}</text>
-      <text x="64" y="462" font-family="Geist Ticket" font-size="13" font-weight="700" letter-spacing="2.5" fill="#dc9aa5">VENUE</text>
-      ${linesMarkup(venue, 64, 498, 29, 20)}
-      <rect x="650" y="54" width="570" height="612" rx="22" fill="#171619" stroke="#63202e" stroke-width="2"/>
-      <text x="696" y="112" font-family="Geist Ticket" font-size="13" font-weight="700" letter-spacing="3" fill="#dc9aa5">DELEGATE NAME</text>
-      ${linesMarkup(name, 696, 162, 36, 29)}
-      <text x="696" y="250" font-family="Geist Ticket" font-size="13" font-weight="700" letter-spacing="3" fill="#dc9aa5">REGISTRATION REFERENCE</text>
-      <text x="696" y="290" font-family="Geist Ticket" font-size="27" font-weight="700" fill="#ffffff">${escapeXml(data.reference)}</text>
-      <rect x="846" y="324" width="232" height="232" rx="12" fill="#ffffff"/>
-      <text x="696" y="598" font-family="Geist Ticket" font-size="14" font-weight="700" letter-spacing="1.5" fill="#ef4660">${status}</text>
-      <text x="696" y="627" font-family="Geist Ticket" font-size="13" fill="#dedadd">${qrNote}</text>
-      <text x="696" y="648" font-family="Geist Ticket" font-size="13" fill="#dedadd">${ticketNote}</text>
-      <text x="64" y="652" font-family="Geist Ticket" font-size="13" letter-spacing="1.5" fill="#a8a2a4">KEEP THIS IMAGE AND YOUR REFERENCE FOR YOUR RECORDS</text>
-    </svg>
-  `);
 
-  return sharp(svg)
+  const element = {
+    type: "div",
+    props: {
+      style: {
+        width: 1280,
+        height: 720,
+        display: "flex",
+        position: "relative",
+        background: "linear-gradient(135deg, #21171a 0%, #09090b 100%)",
+        fontFamily: "sans-serif",
+      },
+      children: [
+        {
+          type: "div",
+          props: {
+            style: {
+              width: 16,
+              height: 720,
+              background: "linear-gradient(90deg, #a90f2d 0%, #df2444 100%)",
+            },
+          },
+        },
+        {
+          type: "div",
+          props: {
+            style: {
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: "space-between",
+              width: 586,
+              height: 720,
+              padding: "56px 24px 64px 48px",
+            },
+            children: [
+              {
+                type: "div",
+                props: {
+                  style: { display: "flex", flexDirection: "column" },
+                  children: [
+                    {
+                      type: "div",
+                      props: {
+                        style: { fontSize: 24, fontWeight: 700, letterSpacing: "7px", color: "#ffffff" },
+                        children: "INFLUENCIA",
+                      },
+                    },
+                    {
+                      type: "div",
+                      props: {
+                        style: { marginTop: 14, fontSize: 17, fontWeight: 700, letterSpacing: "3px", color: "#ef4660" },
+                        children: heading,
+                      },
+                    },
+                    label("EVENT", 56),
+                    {
+                      type: "div",
+                      props: {
+                        style: { marginTop: 12, display: "flex", flexDirection: "column" },
+                        children: textLines(eventTitle, 34, 42),
+                      },
+                    },
+                    label("DATE & TIME", 36),
+                    {
+                      type: "div",
+                      props: {
+                        style: { marginTop: 10, fontSize: 22, color: "#ffffff" },
+                        children: data.eventDate,
+                      },
+                    },
+                    label("VENUE", 34),
+                    {
+                      type: "div",
+                      props: {
+                        style: { marginTop: 10, display: "flex", flexDirection: "column" },
+                        children: textLines(venue, 20, 29),
+                      },
+                    },
+                  ],
+                },
+              },
+              {
+                type: "div",
+                props: {
+                  style: { fontSize: 13, letterSpacing: "1.5px", color: "#a8a2a4" },
+                  children: "KEEP THIS IMAGE AND YOUR REFERENCE FOR YOUR RECORDS",
+                },
+              },
+            ],
+          },
+        },
+        {
+          type: "div",
+          props: {
+            style: {
+              position: "absolute",
+              left: 650,
+              top: 54,
+              width: 570,
+              height: 612,
+              borderRadius: 22,
+              backgroundColor: "#171619",
+              border: "2px solid #63202e",
+              display: "flex",
+              flexDirection: "column",
+              padding: "42px 44px 36px 46px",
+            },
+            children: [
+              label("DELEGATE NAME"),
+              {
+                type: "div",
+                props: {
+                  style: { marginTop: 12, display: "flex", flexDirection: "column" },
+                  children: textLines(name, 29, 36),
+                },
+              },
+              label("REGISTRATION REFERENCE", 28),
+              {
+                type: "div",
+                props: {
+                  style: { marginTop: 10, fontSize: 27, fontWeight: 700, color: "#ffffff" },
+                  children: data.reference,
+                },
+              },
+              {
+                type: "div",
+                props: {
+                  style: {
+                    position: "absolute",
+                    left: 196,
+                    top: 270,
+                    width: 232,
+                    height: 232,
+                    borderRadius: 12,
+                    backgroundColor: "#ffffff",
+                  },
+                },
+              },
+              {
+                type: "div",
+                props: {
+                  style: {
+                    marginTop: "auto",
+                    display: "flex",
+                    flexDirection: "column",
+                  },
+                  children: [
+                    {
+                      type: "div",
+                      props: {
+                        style: { fontSize: 14, fontWeight: 700, letterSpacing: "1.5px", color: "#ef4660" },
+                        children: status,
+                      },
+                    },
+                    {
+                      type: "div",
+                      props: {
+                        style: { marginTop: 10, fontSize: 13, color: "#dedadd" },
+                        children: qrNote,
+                      },
+                    },
+                    {
+                      type: "div",
+                      props: {
+                        style: { marginTop: 4, fontSize: 13, color: "#dedadd" },
+                        children: ticketNote,
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+      ],
+    },
+  } as unknown as ReactElement;
+
+  const basePng = Buffer.from(
+    await new ImageResponse(element, { width: 1280, height: 720 }).arrayBuffer(),
+  );
+
+  return sharp(basePng)
     .composite([{ input: Buffer.from(data.qrPng), left: 858, top: 336 }])
     .png({ compressionLevel: 9 })
     .toBuffer();

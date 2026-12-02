@@ -52,11 +52,6 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   poweredByHeader: false,
   images: { remotePatterns: supabaseHost ? [{ protocol: "https", hostname: supabaseHost, pathname: "/storage/v1/object/public/public-media/**" }] : [] },
-  outputFileTracingIncludes: {
-    "/register": ["./src/modules/notifications/assets/Geist-Regular.ttf"],
-    "/registration-status": ["./src/modules/notifications/assets/Geist-Regular.ttf"],
-    "/admin/participants/*": ["./src/modules/notifications/assets/Geist-Regular.ttf"],
-  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
