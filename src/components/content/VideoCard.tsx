@@ -27,6 +27,7 @@ export function VideoCard({ v }: { v: VideoProps }) {
             aria-label={`Watch video on Instagram: ${v.title}`}
             className="absolute inset-0 grid place-items-center"
           >
+            {thumb && <Image src={thumb} alt="" fill sizes="(min-width:1024px) 33vw, 100vw" className="object-cover transition duration-500 group-hover:scale-105" unoptimized={thumb.startsWith("https://i.ytimg.com")} />}
             <span className="absolute inset-0 bg-black/30 transition hover:bg-black/15" />
             <span className="relative grid h-16 w-16 place-items-center rounded-full bg-white/95 text-crimson shadow-xl transition hover:scale-110" aria-hidden>
               <svg viewBox="0 0 24 24" className="ml-1 h-7 w-7 fill-current"><path d="M8 5v14l11-7z" /></svg>
@@ -35,7 +36,7 @@ export function VideoCard({ v }: { v: VideoProps }) {
           </a>
         ) : (
           <button type="button" onClick={() => setPlaying(true)} aria-label={`Play video: ${v.title}`} className="absolute inset-0 grid place-items-center">
-            {thumb && (thumb.startsWith("https://i.ytimg.com") || thumb.includes(".supabase.co")) && <Image src={thumb} alt="" fill sizes="(min-width:1024px) 33vw, 100vw" className="object-cover transition duration-500 group-hover:scale-105" unoptimized={thumb.startsWith("https://i.ytimg.com")} />}
+            {thumb && <Image src={thumb} alt="" fill sizes="(min-width:1024px) 33vw, 100vw" className="object-cover transition duration-500 group-hover:scale-105" unoptimized={thumb.startsWith("https://i.ytimg.com")} />}
             <span className="absolute inset-0 bg-black/30 transition group-hover:bg-black/15" />
             <span className="relative grid h-16 w-16 place-items-center rounded-full bg-white/95 text-crimson shadow-xl transition group-hover:scale-110" aria-hidden>
               <svg viewBox="0 0 24 24" className="ml-1 h-7 w-7 fill-current"><path d="M8 5v14l11-7z" /></svg>
