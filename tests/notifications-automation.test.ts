@@ -82,20 +82,25 @@ describe("WhatsApp Cloud API sender", () => {
   });
 });
 
-describe("registration acknowledgement ticket artwork", () => {
-  it("renders a landscape Influencia PNG with the participant QR", async () => {
+describe("registration ticket artwork", () => {
+  it("renders pending and confirmed designs as landscape PNGs with the participant QR", async () => {
     const qrPng = await QRCode.toBuffer("signed-check-in-token", { width: 208, margin: 1 });
-    const image = await generateRegistrationTicketImage({
+    const ticket = {
       name: "Hashim PM",
       reference: "INF3-ABC234",
       eventTitle: "Influencia – Edition 3",
       eventDate: "19 December 2026, 9:00 am",
       venue: "Hotel Tiara, Calicut",
       qrPng,
-      confirmed: false,
-    });
-    const metadata = await sharp(image).metadata();
-    expect(metadata).toMatchObject({ format: "png", width: 1280, height: 720 });
+    };
+    const [acknowledgement, confirmed] = await Promise.all([
+      generateRegistrationTicketImage({ ...ticket, confirmed: false }),
+      generateRegistrationTicketImage({ ...ticket, confirmed: true }),
+    ]);
+    expect(confirmed).not.toEqual(acknowledgement);
+    for (const image of [acknowledgement, confirmed]) {
+      expect(await sharp(image).metadata()).toMatchObject({ format: "png", width: 1280, height: 720 });
+    }
   }, 15_000);
 });
 
