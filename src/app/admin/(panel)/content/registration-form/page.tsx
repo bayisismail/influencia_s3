@@ -14,7 +14,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
       <PageTitle>Reserve Your Seat</PageTitle>
       <Flash ok={sp.ok} err={sp.err} />
       <p className="mb-4 text-sm text-charcoal/70">
-        Edit the public registration copy, built-in fields, and custom questions. Name, email, mobile, and privacy consent stay required. Participant category is not asked; new registrations are saved as General public.
+        Edit the public registration copy, built-in fields, and custom questions. Name, email, mobile, participant category, and privacy consent stay required. Participant category is fixed to the five approved choices.
       </p>
       <Card>
         <form action={saveRegistrationForm} className="space-y-6">

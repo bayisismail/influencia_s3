@@ -4,6 +4,7 @@ import { startTransition, useActionState, useState } from "react";
 import { submitRegistration, type RegisterState } from "@/modules/registration/actions";
 import type { CustomRegistrationField, RegistrationFormConfig, RegistrationFormField } from "@/modules/registration/form-config";
 import { contacts, edition, waLink } from "@/modules/events/site-content";
+import { CATEGORIES } from "@/modules/registration/categories";
 import { Field, inputCls } from "./Field";
 import { PaymentPanel } from "./PaymentPanel";
 
@@ -122,6 +123,15 @@ export function RegistrationForm({ config }: { config: RegistrationFormConfig })
         return (
           <Field label={field.label} name={field.id} hint={field.hint} errors={e(field.id)}>
             <select {...props} defaultValue="no"><option value="no">No</option><option value="yes">Yes</option></select>
+          </Field>
+        );
+      case "category":
+        return (
+          <Field label={field.label} name={field.id} hint={field.hint} errors={e(field.id)}>
+            <select {...props} defaultValue="">
+              <option value="" disabled>Select a category</option>
+              {CATEGORIES.map((category) => <option key={category.value} value={category.value}>{category.label}</option>)}
+            </select>
           </Field>
         );
     }

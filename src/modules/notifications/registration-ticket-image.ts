@@ -47,6 +47,13 @@ export async function generateRegistrationTicketImage(data: RegistrationTicketIm
   const status = data.confirmed
     ? "SEAT CONFIRMED"
     : "REGISTRATION RECEIVED · PAYMENT / APPROVAL PENDING";
+  const heading = data.confirmed ? "CONFIRMED REGISTRATION TICKET" : "REGISTRATION ACKNOWLEDGEMENT";
+  const qrNote = data.confirmed
+    ? "Show your personal QR code at the registration desk."
+    : "Check-in QR becomes valid after approval and payment verification.";
+  const ticketNote = data.confirmed
+    ? "This ticket is for your confirmed seat."
+    : "This acknowledgement is not an entry pass.";
   const svg = Buffer.from(`
     <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
       <defs>
@@ -63,7 +70,7 @@ export async function generateRegistrationTicketImage(data: RegistrationTicketIm
       <rect width="16" height="720" fill="url(#accent)"/>
       <circle cx="640" cy="720" r="520" fill="#6b1024" opacity=".16"/>
       <text x="64" y="82" font-family="Arial, sans-serif" font-size="24" font-weight="700" letter-spacing="7" fill="#ffffff">INFLUENCIA</text>
-      <text x="64" y="126" font-family="Arial, sans-serif" font-size="17" font-weight="700" letter-spacing="3" fill="#ef4660">REGISTRATION ACKNOWLEDGEMENT</text>
+      <text x="64" y="126" font-family="Arial, sans-serif" font-size="17" font-weight="700" letter-spacing="3" fill="#ef4660">${heading}</text>
       <text x="64" y="206" font-family="Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="2.5" fill="#dc9aa5">EVENT</text>
       ${linesMarkup(eventTitle, 64, 250, 42, 34)}
       <text x="64" y="368" font-family="Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="2.5" fill="#dc9aa5">DATE &amp; TIME</text>
@@ -77,8 +84,8 @@ export async function generateRegistrationTicketImage(data: RegistrationTicketIm
       <text x="696" y="290" font-family="Arial, sans-serif" font-size="27" font-weight="700" fill="#ffffff">${escapeXml(data.reference)}</text>
       <rect x="846" y="324" width="232" height="232" rx="12" fill="#ffffff"/>
       <text x="696" y="598" font-family="Arial, sans-serif" font-size="14" font-weight="700" letter-spacing="1.5" fill="#ef4660">${status}</text>
-      <text x="696" y="627" font-family="Arial, sans-serif" font-size="13" fill="#dedadd">Check-in QR becomes valid after approval and payment verification.</text>
-      <text x="696" y="648" font-family="Arial, sans-serif" font-size="13" fill="#dedadd">This acknowledgement is not an entry pass.</text>
+      <text x="696" y="627" font-family="Arial, sans-serif" font-size="13" fill="#dedadd">${qrNote}</text>
+      <text x="696" y="648" font-family="Arial, sans-serif" font-size="13" fill="#dedadd">${ticketNote}</text>
       <text x="64" y="652" font-family="Arial, sans-serif" font-size="13" letter-spacing="1.5" fill="#a8a2a4">KEEP THIS IMAGE AND YOUR REFERENCE FOR YOUR RECORDS</text>
     </svg>
   `);

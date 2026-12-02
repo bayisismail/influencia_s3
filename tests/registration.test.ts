@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { CATEGORIES } from "@/modules/registration/categories";
 import { DEFAULT_REGISTRATION_FORM_CONFIG, normalizeRegistrationFormConfig } from "@/modules/registration/form-config";
 import { registrationFormConfigSchema } from "@/modules/registration/form-config-schema";
 import { createRegistrationSchema, normalizePhone, registrationSchema } from "@/modules/registration/schemas";
@@ -7,7 +8,7 @@ import { rateLimit, resetRateLimits } from "@/lib/rate-limit";
 
 const valid = {
   full_name: "  Test  Person ", mobile: "98765 43210", whatsapp: "", email: " Test@Example.COM ",
-  organization: "Org", designation: "Mgr", department: "Ops", city: "Calicut",
+  organization: "Org", designation: "Mgr", department: "Ops", city: "Calicut", category: "entrepreneur",
   previous_participation: "no", consent: "on",
 };
 
@@ -43,10 +44,24 @@ describe("schemas", () => {
     expect(r.whatsapp_updates).toBe(false);
     expect(registrationSchema.parse({ ...valid, whatsapp_updates: "on" }).whatsapp_updates).toBe(true);
   });
-  it("assigns General public without asking for a participant category", () => {
-    expect(DEFAULT_REGISTRATION_FORM_CONFIG.fields.map((field) => field.id)).not.toContain("category");
-    expect(registrationSchema.parse(valid).category).toBe("general_public");
-    expect(registrationSchema.parse({ ...valid, category: "entrepreneur" }).category).toBe("general_public");
+  it("requires one of the five public categories and preserves the selected category", () => {
+    expect(DEFAULT_REGISTRATION_FORM_CONFIG.fields.map((field) => field.id)).toContain("category");
+    for (const category of CATEGORIES) {
+      expect(registrationSchema.parse({ ...valid, category: category.value }).category).toBe(category.value);
+    }
+    expect(registrationSchema.safeParse({ ...valid, category: "general_public" }).success).toBe(false);
+    expect(registrationSchema.safeParse({ ...valid, category: undefined }).success).toBe(false);
+  });
+  it("adds the fixed category field when loading older form settings", () => {
+    const oldConfig = {
+      ...DEFAULT_REGISTRATION_FORM_CONFIG,
+      fields: DEFAULT_REGISTRATION_FORM_CONFIG.fields.filter((field) => field.id !== "category"),
+    };
+    const normalized = normalizeRegistrationFormConfig(oldConfig);
+    expect(normalized.fields.find((field) => field.id === "category")).toMatchObject({
+      visible: true, required: true, order: 10,
+    });
+    expect(registrationFormConfigSchema.safeParse(normalized).success).toBe(true);
   });
   it("rejects invalid email and missing consent", () => {
     const r = registrationSchema.safeParse({ ...valid, email: "x", consent: undefined });
@@ -148,7 +163,7 @@ describe("registerParticipant", () => {
     const r = await registerParticipant("INF3", valid, fakeRepo({}, seen));
     expect(r).toEqual({ ok: true, reference: "INF3-ABC234" });
     expect(seen[0]).not.toHaveProperty("consent");
-    expect(seen[0].category).toBe("general_public");
+    expect(seen[0].category).toBe("entrepreneur");
     expect(seen[0].whatsapp).toBeNull();
     expect(seen[0].whatsapp_updates).toBe(false);
     expect(seen[0].whatsapp_opt_in_at).toBeNull();

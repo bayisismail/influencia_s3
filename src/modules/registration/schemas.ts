@@ -9,7 +9,7 @@ import {
 } from "./form-config";
 export { CATEGORIES };
 
-const AUTOMATIC_REGISTRATION_CATEGORY = "general_public";
+const PUBLIC_CATEGORY_VALUES = CATEGORIES.map((category) => category.value) as [string, ...string[]];
 
 /** Strip control characters and collapse whitespace. */
 export function clean(s: string): string {
@@ -108,10 +108,7 @@ export function createRegistrationSchema(config: RegistrationFormConfig) {
     designation: configuredText("Designation", 120, required("designation")),
     department: configuredText("Department / industry", 120, required("department")),
     city: configuredText("City", 80, required("city")),
-    category: z.preprocess(
-      () => AUTOMATIC_REGISTRATION_CATEGORY,
-      z.literal(AUTOMATIC_REGISTRATION_CATEGORY),
-    ),
+    category: z.enum(PUBLIC_CATEGORY_VALUES),
     previous_participation: z.preprocess((v) => v === "yes" || v === "true" || v === true, z.boolean()),
     consent: z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean().refine((v) => v, "You must accept the privacy policy to register")),
     whatsapp_updates: z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean()),

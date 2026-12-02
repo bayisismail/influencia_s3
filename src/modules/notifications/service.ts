@@ -86,7 +86,7 @@ export async function notify(
       const settings = await getNotificationAutomationSettings();
       let image: Buffer | undefined;
       let imageError: string | undefined;
-      if (key === "registration_ack") {
+      if (key === "registration_ack" || (key === "registration_approved" && ctx.status === "confirmed")) {
         try {
           const qrPng = await QRCode.toBuffer(tokenFor(ctx.registrationId, ctx.editionId), {
             width: 208, margin: 1, errorCorrectionLevel: "H",

@@ -46,7 +46,7 @@ Our legal basis is **your consent**, given when you tick the box on the registra
   - **Vercel** (website hosting) — serving from India (Mumbai) where available
   - **Resend** (sending emails) — email delivery may involve processing outside India
   - **Razorpay** (online payments), only if you choose to pay online
-  - **Meta / WhatsApp Business Platform**: if you separately opt in on the registration form, we use your WhatsApp number to send registration, payment, and event updates. The registration acknowledgement may include your name, registration reference, event details, and check-in QR on a personalized ticket image. Meta processes those messages and images under its own privacy policy. You can still register without opting in and may withdraw WhatsApp consent by contacting us.
+  - **Meta / WhatsApp Business Platform**: if you separately opt in on the registration form, we use your WhatsApp number to send registration, payment, and event updates. Registration acknowledgement and approval messages may include your name, registration reference, event details, and a personalized ticket image; the approved ticket includes a check-in QR. Meta processes those messages and images under its own privacy policy. You can still register without opting in and may withdraw WhatsApp consent by contacting us.
 - **Public information:** a certificate verification page shows the name, programme, date and validity of a certificate to anyone who has its certificate ID. Photographs and videos from the event may be published (see the Terms).
 - We do **not** sell your personal data and we do not use it for advertising.
 
