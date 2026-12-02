@@ -10,6 +10,15 @@ export const certificateTemplateSchema = z.object({
   organizer: txt(120), signatory_name: txt(80), signatory_title: txt(80), heading: txt(60), body_text: txt(80),
   // pdf-lib embeds PNG signatures; the upload folder/name format is enforced by isSafeMediaPath elsewhere.
   signature_path: z.string().optional().transform((v) => (v ?? "").trim()).refine((v) => v === "" || /^misc\/[A-Za-z0-9_-]+\.png$/.test(v), "Signature must be a PNG"),
+  logo_path: z.string().optional().transform((v) => (v ?? "").trim()).refine((v) => v === "" || /^misc\/[A-Za-z0-9_-]+\.(jpg|png|webp|avif)$/.test(v), "Logo must be an image in misc/"),
+  background_path: z.string().optional().transform((v) => (v ?? "").trim()).refine((v) => v === "" || /^misc\/[A-Za-z0-9_-]+\.(jpg|png|webp|avif)$/.test(v), "Background must be an image in misc/"),
+  background_color: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/).default("#f7f3f0"),
+  primary_color: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/).default("#b30e19"),
+  accent_color: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/).default("#d6ad50"),
+  text_color: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/).default("#1c1717"),
+  font_style: z.enum(["classic", "modern"]).default("classic"),
+  layout: z.enum(["classic", "modern"]).default("classic"),
+  font_scale: z.coerce.number().int().min(80).max(120).default(100),
 });
 
 export const notificationTemplateSchema = z.object({
