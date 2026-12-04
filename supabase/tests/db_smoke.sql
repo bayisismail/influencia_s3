@@ -4,6 +4,16 @@ update event_editions set capacity = 1 where code='INF3';
 set role service_role;
 select 'PASS register' where (select reference from register_for_edition('INF3',
   '{"full_name":"Test One","email":"a@example.test","mobile":"9000000001","category":"student"}')) like 'INF3-%';
+do $$ declare stored_name text; begin
+  select full_name into stored_name from participants where email='a@example.test';
+  if stored_name <> 'TEST ONE' then raise exception 'FAIL participant name not uppercased on registration: %', stored_name; end if;
+  raise notice 'PASS participant name uppercased on registration';
+
+  update participants set full_name='tEsT oNe' where email='a@example.test';
+  select full_name into stored_name from participants where email='a@example.test';
+  if stored_name <> 'TEST ONE' then raise exception 'FAIL participant name not uppercased on update: %', stored_name; end if;
+  raise notice 'PASS participant name uppercased on update';
+end $$;
 select 'PASS duplicate blocked' where not exists (select 1) and false;
 do $$ begin
   perform register_for_edition('INF3','{"full_name":"Test One","email":"A@example.test","mobile":"9000000001","category":"student"}');
