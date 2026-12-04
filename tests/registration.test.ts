@@ -36,9 +36,9 @@ describe("schemas", () => {
     expect(normalizePhone("+14155550123")).toBe("+14155550123");
     expect(normalizePhone("12345")).toBeNull();
   });
-  it("cleans and lowercases valid input", () => {
+  it("cleans and normalises valid input", () => {
     const r = registrationSchema.parse(valid);
-    expect(r.full_name).toBe("Test Person");
+    expect(r.full_name).toBe("TEST PERSON");
     expect(r.email).toBe("test@example.com");
     expect(r.mobile).toBe("+919876543210");
     expect(r.whatsapp_updates).toBe(false);
