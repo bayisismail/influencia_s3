@@ -78,7 +78,7 @@ export async function renderCertificates(codes: string[]): Promise<{ pdf: Uint8A
       layout: cfg.layout,
       fontScale: cfg.font_scale,
     };
-    const name = r.registrations.participants.full_name; if (!canRenderName(name)) lossyNames.push(name);
+    const name = r.registrations.participants.full_name.toUpperCase(); if (!canRenderName(name)) lossyNames.push(name);
     items.push({ name, eventTitle: ed.title, eventDate: ed.starts_at ? new Date(ed.starts_at).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", year: "numeric" }) : "", venue: [ed.venue_name, ed.venue_city].filter(Boolean).join(", "),
       organizer: cfg.organizer || "Dr. Rashid Gazzali / Influencia Team", signatoryName: cfg.signatory_name, signatoryTitle: cfg.signatory_title,
       signaturePng: images.get(signaturePath) ?? null, logoPng: images.get(logoPath) ?? null, backgroundPng: images.get(backgroundPath) ?? null, design,
@@ -96,7 +96,7 @@ export async function verifyCertificate(codeRaw: string): Promise<PublicCertific
   if (!data) return null;
   const r = data.registrations as unknown as { participants: { full_name: string }; event_editions: { title: string; starts_at: string | null } };
   const revoked = !!data.revoked_at;
-  return { valid: !revoked, revoked, name: r.participants.full_name, eventTitle: r.event_editions.title,
+  return { valid: !revoked, revoked, name: r.participants.full_name.toUpperCase(), eventTitle: r.event_editions.title,
     eventDate: r.event_editions.starts_at ? new Date(r.event_editions.starts_at).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", year: "numeric" }) : undefined, issuedAt: data.issued_at };
 }
 
