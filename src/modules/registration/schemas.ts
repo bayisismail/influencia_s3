@@ -100,7 +100,7 @@ export function createRegistrationSchema(config: RegistrationFormConfig) {
   const customFields: Record<string, z.ZodType> = {};
   for (const field of config.customFields) customFields[`custom_${field.id}`] = customFieldSchema(field);
   return z.object({
-    full_name: text("Full name", 120, 2),
+    full_name: text("Full name", 120, 2).transform((v) => v.toUpperCase()),
     mobile: phone("mobile number"),
     whatsapp: configuredPhone(required("whatsapp")),
     email: z.string().transform((v) => v.trim().toLowerCase()).pipe(z.email("Enter a valid email address").max(200)),
