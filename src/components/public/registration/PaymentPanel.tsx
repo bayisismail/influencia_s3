@@ -1,6 +1,6 @@
 "use client";
 import Image from "next/image";
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { beginRazorpay, finishRazorpay, loadPaymentView, selectPaymentMethod, submitPaymentProof, type PaymentViewWithQr } from "@/modules/payments/actions";
 import { buildUpiUri } from "@/modules/payments/upi-uri";
 import { formatMoney } from "@/modules/payments/fees";
@@ -19,17 +19,22 @@ export function PaymentPanel({ reference, contact, onStatusChange }: { reference
   const [view, setView] = useState<PaymentViewWithQr | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [choosingMethod, setChoosingMethod] = useState(false);
   const [pending, start] = useTransition();
+  const viewRequest = useRef(0);
 
   const reload = useCallback(async () => {
+    const request = ++viewRequest.current;
     const r = await loadPaymentView(reference, contact);
+    if (request !== viewRequest.current) return;
     if (r.ok) { setView(r.view); onStatusChange?.(r.view.registrationStatus); setError(null); } else setError("We couldn’t load payment details right now. Please refresh, or contact the team.");
   }, [reference, contact, onStatusChange]);
   useEffect(() => {
     let live = true;
     const refresh = async () => {
+      const request = ++viewRequest.current;
       const r = await loadPaymentView(reference, contact);
-      if (!live) return;
+      if (!live || request !== viewRequest.current) return;
       if (r.ok) { setView(r.view); onStatusChange?.(r.view.registrationStatus); setError(null); } else setError("We couldn’t load payment details right now. Please refresh, or contact the team.");
     };
     void refresh();
@@ -49,7 +54,7 @@ export function PaymentPanel({ reference, contact, onStatusChange }: { reference
   if (!view) return <p className="text-charcoal/70">Loading payment options…</p>;
 
   const p = view.payment;
-  const live = p && !["rejected", "failed"].includes(p.status) ? p : null;
+  const live = !choosingMethod && p && !["rejected", "failed"].includes(p.status) ? p : null;
   const method = live ? view.methods.find((m) => m.code === live.method) : undefined;
 
   const choose = (code: string) => start(async () => {
@@ -59,6 +64,7 @@ export function PaymentPanel({ reference, contact, onStatusChange }: { reference
       : r.error === "payment_in_progress" ? "A payment is already being verified." : r.error === "fee_changed"
         ? "Your scholarship amount changed. Refresh the payment details before continuing." : "That payment method isn’t available right now.");
     await reload();
+    if (r.ok) setChoosingMethod(false);
   });
 
   const onProof = (fd: FormData) => start(async () => {
@@ -147,7 +153,7 @@ export function PaymentPanel({ reference, contact, onStatusChange }: { reference
           {method.code === "razorpay" && <button type="button" disabled={pending} onClick={payRazorpay} className="rounded-full bg-crimson px-8 py-4 text-sm font-semibold uppercase tracking-[0.15em] text-white hover:bg-maroon disabled:opacity-60">Pay securely online</button>}
           {method.code === "venue" && <p className="text-sm">Quote reference <strong>{reference}</strong> at the venue desk. Your seat stays unconfirmed until the payment is recorded by the team.</p>}
           {method.code !== "razorpay" && !isOfflineMethod(method.code) && <ProofForm onSubmit={onProof} pending={pending} />}
-          <button type="button" className="text-sm underline" onClick={() => setView({ ...view, payment: null })}>Use a different method</button>
+          <button type="button" className="text-sm underline" onClick={() => setChoosingMethod(true)}>Use a different method</button>
         </div>)}
 
       {p?.status === "rejected" && <div className="mt-4"><ProofForm onSubmit={onProof} pending={pending} />

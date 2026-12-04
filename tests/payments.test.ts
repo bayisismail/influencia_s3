@@ -28,7 +28,11 @@ function repo(methods: MethodSetting[] = [upi, rzp]) {
     listMethods: async () => methods,
     getLivePayment: async (rid) => [...payments.values()].find((p) => p.registrationId === rid && p.status !== "failed") ?? null,
     getPayment: async (id) => payments.get(id) ?? null,
-    createPayment: async (rid, method, amount) => { const id = `p${payments.size + 1}`;
+    createPayment: async (rid, method, amount) => {
+      const old = [...payments.values()].find((p) => p.registrationId === rid && ["pending", "proof_submitted", "under_verification", "verified"].includes(p.status));
+      if (old && old.status !== "pending") throw new Error("payment_in_progress");
+      if (old) old.status = "failed";
+      const id = `p${payments.size + 1}`;
       payments.set(id, { id, registrationId: rid, status: "pending", amount, currency: "INR", method, gatewayOrderId: null, rejectionReason: null, transactionRef: null }); calls.push(`create:${method}:${amount}`); return id; },
     setGatewayOrder: async (id, o) => { payments.get(id)!.gatewayOrderId = o; },
     submitProof: async (id, ref, f) => { calls.push(`proof:${ref}:${f?.mime ?? "none"}`); payments.get(id)!.status = "proof_submitted"; },
@@ -153,6 +157,23 @@ describe("public payment flow", () => {
   it("creates the payment with the amount from stored settings, not the client", async () => {
     const p = repo(); const r = await choosePayment(creds, "upi", deps(p));
     expect(r.ok).toBe(true); expect(p.calls).toEqual(["create:upi:1000"]);
+  });
+  it("replaces a still-pending payment when the participant chooses another method", async () => {
+    const p = repo();
+    await choosePayment(creds, "upi", deps(p));
+    const switched = await choosePayment(creds, "razorpay", deps(p, RZP));
+    expect(switched).toMatchObject({ ok: true, paymentId: "p2" });
+    expect(p.payments.get("p1")?.status).toBe("failed");
+    expect(p.payments.get("p2")).toMatchObject({ status: "pending", method: "razorpay" });
+    expect(await getPaymentView(creds, deps(p, RZP))).toMatchObject({ ok: true, view: { payment: { method: "razorpay" } } });
+  });
+  it("does not replace a payment after proof submission has started", async () => {
+    const p = repo();
+    await choosePayment(creds, "upi", deps(p));
+    p.payments.get("p1")!.status = "proof_submitted";
+    expect(await choosePayment(creds, "razorpay", deps(p, RZP))).toMatchObject({ ok: false, error: "payment_in_progress" });
+    expect(p.payments.get("p1")?.status).toBe("proof_submitted");
+    expect(p.payments.size).toBe(1);
   });
   it("applies a configured discount server-side", async () => {
     const p = repo([{ ...upi, discounts: [{ label: "Early", type: "percent", value: 10 }] }]); await choosePayment(creds, "upi", deps(p));
