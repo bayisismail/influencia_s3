@@ -34,7 +34,7 @@ async function context(registrationId: string, extra: Vars): Promise<Ctx | null>
     registrationId, editionId: data.edition_id, email: p.email, mobile: p.mobile, whatsapp: p.whatsapp,
     whatsappOptIn: details?.whatsapp_updates === true, status: data.status,
     vars: {
-      name: p.full_name, reference: data.reference, event_title: e.title,
+      name: p.full_name.toUpperCase(), reference: data.reference, event_title: e.title,
       event_date: e.starts_at ? new Date(e.starts_at).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", year: "numeric" }) : "the announced date",
       venue: [e.venue_name, e.venue_city].filter(Boolean).join(", ") || "the announced venue",
       status_url: `${siteUrl()}/registration-status`,

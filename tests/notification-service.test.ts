@@ -49,7 +49,7 @@ describe("registration approval WhatsApp ticket", () => {
       status: "confirmed",
       details_snapshot: { whatsapp_updates: true },
       participants: {
-        full_name: "Test Person",
+        full_name: "tEsT pErSoN",
         email: "test@example.com",
         mobile: "+919876543210",
         whatsapp: null,
@@ -82,13 +82,14 @@ describe("registration approval WhatsApp ticket", () => {
 
     expect(mocks.tokenFor).toHaveBeenCalledWith("registration-1", "edition-1");
     expect(mocks.generateTicket).toHaveBeenCalledWith(expect.objectContaining({
-      name: "Test Person",
+      name: "TEST PERSON",
       reference: "INF3-ABC234",
       confirmed: true,
     }));
     expect(mocks.sendWhatsAppTemplate).toHaveBeenCalledWith(expect.objectContaining({
       to: "+919876543210",
       templateName: "registration_approved",
+      text: expect.stringContaining("Dear TEST PERSON,"),
       image: new Uint8Array([4, 5, 6]),
     }));
   });
